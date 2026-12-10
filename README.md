@@ -1,4 +1,4 @@
-# Kanupolo
+# Kanupolo - Spielstandanzeige
 
 
 Eigenständige HTML-Anwendung (keine Installation, kein Internet nötig).
