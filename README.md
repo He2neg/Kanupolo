@@ -6,6 +6,8 @@ Eigenständige HTML-Anwendung (keine Installation, kein Internet nötig).
 ## Start
 1. `index.html` per Doppelklick im Browser öffnen (Chrome/Edge/Firefox) – das ist die **Steuerung**.
 2. Dort auf **„Externes Anzeigefenster öffnen"** klicken – das ist die **Anzeige** für den zweiten Bildschirm/Beamer (Fenster dorthin ziehen, Vollbild mit Taste **F**).
+   - Falls der Browser das Fenster blockiert: Diese Seite einfach in einem zweiten Tab/Fenster öffnen und dort **„Diesen Tab zur Anzeige machen"** klicken.
+   - Zeigt ein Fenster versehentlich die Steuerung: Dort **Escape** drücken → wechselt in den Anzeige-Modus.
 
 ## Funktionen
 - **Tore** pro Mannschaft (+/− TOR)

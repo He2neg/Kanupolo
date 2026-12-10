@@ -69,6 +69,7 @@
     <div class="row">
       <button class="big" id="btnOpen">Externes Anzeigefenster öffnen</button>
       <button class="gray" id="btnEdit">Bearbeitungsmodus Anzeige: AUS</button>
+      <button class="gray" id="btnSelfDisplay">Diesen Tab zur Anzeige machen</button>
     </div>
     <div class="row" id="visRow">
       <label><input type="checkbox" data-vis="teamA"> Team A</label>
@@ -96,6 +97,7 @@
       </label>
     </div>
     <div class="hint">Im Bearbeitungsmodus: Elemente in der Anzeige mit der Maus verschieben, Größe mit dem Mausrad ändern. Alles wird automatisch gespeichert. Vollbild in der Anzeige mit Taste <b>F</b>.</div>
+    <div class="hint">Zeigt ein Fenster versehentlich die Steuerung statt der Anzeige: Dort <b>Escape</b> drücken wechselt zur Anzeige – oder in der Steuerung „Externes Anzeigefenster öffnen" erneut klicken.</div>
   </section>
 
   <section>
@@ -184,16 +186,33 @@ const CHANNEL = 'kanupolo_scoreboard';
 const LAYOUT_KEY = 'kp_layout_v1';
 const IS_DISPLAY = new URLSearchParams(location.search).has('display');
 
+/* Transport: BroadcastChannel + localStorage-Fallback (funktioniert auch über file://) */
+const ch = new BroadcastChannel(CHANNEL);
+const BUS_KEY = CHANNEL + '_bus';
+let busSeq = 0;
+function sendBus(msg) {
+  try { ch.postMessage(msg); } catch (e) {}
+  try { localStorage.setItem(BUS_KEY, JSON.stringify({ s: ++busSeq, m: msg })); } catch (e) {}
+}
+function onBus(handler) {
+  ch.onmessage = e => handler(e.data);
+  addEventListener('storage', e => {
+    if (e.key !== BUS_KEY || !e.newValue) return;
+    try { handler(JSON.parse(e.newValue).m); } catch (err) {}
+  });
+}
+
 /* ============================================================
    ANZEIGE (externes Fenster)
    ============================================================ */
 if (IS_DISPLAY) {
   const board = document.getElementById('board');
+  document.getElementById('control').style.display = 'none';
+  board.style.display = 'block';
   const els = {};
   document.querySelectorAll('.el').forEach(el => els[el.dataset.el] = el);
   let state = null;
   let editMode = false;
-  const ch = new BroadcastChannel(CHANNEL);
 
   const defaults = {
     teamA: (w,h) => ({ x: w*0.22, y: h*0.12, s: 1 }),
@@ -267,12 +286,11 @@ if (IS_DISPLAY) {
     requestAnimationFrame(render);
   }
 
-  ch.onmessage = e => {
-    const m = e.data;
+  onBus(m => {
     if (m.type === 'state') state = m.state;
     else if (m.type === 'edit') setEdit(m.on);
-  };
-  ch.postMessage({ type: 'hello' });
+  });
+  sendBus({ type: 'hello' });
 
   addEventListener('keydown', e => {
     if (e.key === 'f' || e.key === 'F') {
@@ -280,6 +298,11 @@ if (IS_DISPLAY) {
       else document.documentElement.requestFullscreen().catch(()=>{});
     }
     if ((e.key === 'e' || e.key === 'E') && editMode) setEdit(false);
+    if (e.key === 'Escape') {
+      const u = new URL(location.href);
+      u.searchParams.delete('display');
+      location.href = u.href;
+    }
   });
 
   for (const id in els) {
@@ -321,7 +344,6 @@ if (IS_DISPLAY) {
    STEUERUNG
    ============================================================ */
 const $ = id => document.getElementById(id);
-const ch = new BroadcastChannel(CHANNEL);
 let editMode = false;
 
 const state = {
@@ -391,8 +413,8 @@ document.querySelectorAll('[data-test]').forEach(b =>
   b.addEventListener('click', () => playSound(b.dataset.test)));
 
 /* ---------- Synchronisation ---------- */
-function sendState() { ch.postMessage({ type:'state', state }); }
-ch.onmessage = e => { if (e.data.type === 'hello') sendState(); };
+function sendState() { sendBus({ type:'state', state }); }
+onBus(m => { if (m.type === 'hello') sendState(); });
 
 /* ---------- Uhr-Logik ---------- */
 function tick() {
@@ -478,13 +500,27 @@ function updateUI() {
 
 /* ---------- Events ---------- */
 $('btnOpen').addEventListener('click', () => {
-  window.open(location.pathname + '?display=1', 'kp_display',
-    'width=1280,height=720');
+  const u = new URL(location.href);
+  u.searchParams.set('display', '1');
+  u.hash = '';
+  const win = window.open(u.href, 'kp_display', 'width=1280,height=720');
+  if (!win) {
+    alert('Das Anzeigefenster wurde vom Popup-Blocker verhindert.\n\nAlternativ: Diese Seite in einem zweiten Fenster/Tab öffnen und dort den Button „Diesen Tab zur Anzeige machen" klicken.');
+  } else {
+    win.focus();
+  }
+});
+
+$('btnSelfDisplay').addEventListener('click', () => {
+  const u = new URL(location.href);
+  u.searchParams.set('display', '1');
+  u.hash = '';
+  location.href = u.href;
 });
 
 $('btnEdit').addEventListener('click', () => {
   editMode = !editMode;
-  ch.postMessage({ type:'edit', on: editMode });
+  sendBus({ type:'edit', on: editMode });
   updateUI();
 });
 
