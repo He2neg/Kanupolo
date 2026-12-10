@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kanupolo Anzeigetafel</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#111; color:#eee; font-family:system-ui, Arial, sans-serif; }
+
+  .panel { max-width: 980px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 20px; margin: 0 0 12px; }
+  h2 { font-size: 14px; margin: 0 0 8px; color:#8cf; text-transform:uppercase; letter-spacing:.08em; }
+  section { background:#1b1b1f; border:1px solid #333; border-radius:10px; padding:12px; margin-bottom:12px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px; }
+  .row:last-child { margin-bottom:0; }
+  .teams { display:flex; gap:12px; }
+  .teams > div { flex:1; background:#222; border-radius:8px; padding:10px; text-align:center; }
+  input[type=text], input[type=number], select {
+    background:#0d0d10; color:#eee; border:1px solid #444; border-radius:6px; padding:6px 8px; font-size:14px;
+  }
+  input[type=number] { width:70px; }
+  button {
+    background:#2b6cb0; color:#fff; border:0; border-radius:6px; padding:8px 14px; font-size:14px; cursor:pointer;
+  }
+  button:hover { filter:brightness(1.15); }
+  button.big { font-size:16px; padding:10px 18px; }
+  button.run { background:#2f855a; }
+  button.stop { background:#c53030; }
+  button.gray { background:#444; }
+  .scorebox { font-size:44px; font-weight:bold; margin:6px 0; font-variant-numeric:tabular-nums; }
+  .bigdisp { font-size:38px; font-weight:bold; font-variant-numeric:tabular-nums; text-align:center; background:#000; border-radius:8px; padding:6px 0; margin-bottom:8px; }
+  .bigdisp.warn { color:#ff5555; }
+  label { font-size:13px; color:#bbb; }
+  .hint { font-size:12px; color:#888; margin-top:6px; }
+  .filelbl { font-size:12px; color:#7fb0e0; max-width:220px; display:inline-block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:middle; }
+
+  /* ===== Anzeige-Fenster ===== */
+  #board { position:fixed; inset:0; background:#000; overflow:hidden; }
+  .el {
+    position:absolute; transform:translate(-50%,-50%) scale(var(--s,1));
+    font-weight:bold; white-space:nowrap; text-align:center; line-height:1;
+    color:#fff; text-shadow:0 0 12px rgba(0,0,0,.9);
+  }
+  .el.teamA, .el.teamB { font-size:6vw; }
+  .el.score  { font-size:13vw; font-variant-numeric:tabular-nums; }
+  .el.time   { font-size:14vw; font-variant-numeric:tabular-nums; }
+  .el.time.zero { color:#ff4040; }
+  .el.shot   { font-size:9vw; color:#ffd400; font-variant-numeric:tabular-nums; }
+  .el.shot.warn { color:#ff4040; }
+  .el.half   { font-size:3vw; letter-spacing:.35em; color:#8fd3ff; }
+  body.edit .el { outline:2px dashed #00aaff; cursor:move; }
+  #editHint {
+    display:none; position:fixed; left:50%; bottom:12px; transform:translateX(-50%);
+    background:rgba(0,170,255,.85); color:#000; padding:6px 14px; border-radius:6px; font-size:14px; z-index:10;
+  }
+  body.edit #editHint { display:block; }
+</style>
+</head>
+<body>
+
+<!-- ================= STEUERUNG ================= -->
+<div class="panel" id="control">
+  <h1>Kanupolo Anzeigetafel – Steuerung</h1>
+
+  <section>
+    <h2>Anzeige</h2>
+    <div class="row">
+      <button class="big" id="btnOpen">Externes Anzeigefenster öffnen</button>
+      <button class="gray" id="btnEdit">Bearbeitungsmodus Anzeige: AUS</button>
+    </div>
+    <div class="row" id="visRow">
+      <label><input type="checkbox" data-vis="teamA"> Team A</label>
+      <label><input type="checkbox" data-vis="teamB"> Team B</label>
+      <label><input type="checkbox" data-vis="score"> Tore</label>
+      <label><input type="checkbox" data-vis="time"> Spielzeit</label>
+      <label><input type="checkbox" data-vis="shot"> Shotclock</label>
+      <label><input type="checkbox" data-vis="half"> Halbzeit</label>
+    </div>
+    <div class="row">
+      <label>Schriftart:
+        <select id="fontSel">
+          <option value="system-ui, sans-serif">System</option>
+          <option value="Arial, sans-serif">Arial</option>
+          <option value="'Arial Black', Arial, sans-serif">Arial Black</option>
+          <option value="Verdana, sans-serif">Verdana</option>
+          <option value="Tahoma, sans-serif">Tahoma</option>
+          <option value="'Trebuchet MS', sans-serif">Trebuchet MS</option>
+          <option value="Impact, sans-serif">Impact</option>
+          <option value="Georgia, serif">Georgia</option>
+          <option value="'Times New Roman', serif">Times New Roman</option>
+          <option value="'Courier New', monospace">Courier New</option>
+          <option value="'Comic Sans MS', cursive">Comic Sans MS</option>
+        </select>
+      </label>
+    </div>
+    <div class="hint">Im Bearbeitungsmodus: Elemente in der Anzeige mit der Maus verschieben, Größe mit dem Mausrad ändern. Alles wird automatisch gespeichert. Vollbild in der Anzeige mit Taste <b>F</b>.</div>
+  </section>
+
+  <section>
+    <h2>Mannschaften &amp; Tore</h2>
+    <div class="teams">
+      <div>
+        <input type="text" id="nameA" value="HEIM" style="width:90%; text-align:center">
+        <div class="scorebox" id="dispScoreA">0</div>
+        <button data-goal="A">+ TOR</button> <button class="gray" data-ungoal="A">− TOR</button>
+      </div>
+      <div>
+        <input type="text" id="nameB" value="GAST" style="width:90%; text-align:center">
+        <div class="scorebox" id="dispScoreB">0</div>
+        <button data-goal="B">+ TOR</button> <button class="gray" data-ungoal="B">− TOR</button>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Spielzeit</h2>
+    <div class="bigdisp" id="dispTime">10:00</div>
+    <div class="row">
+      <label> Minuten <input type="number" id="inMin" min="0" max="199" value="10"></label>
+      <label> Sekunden <input type="number" id="inSec" min="0" max="59" value="0"></label>
+      <button id="btnSetTime">Übernehmen</button>
+      <button id="btnGame" class="big run">▶ Start</button>
+      <button class="gray" id="btnResetTime">↺ Reset</button>
+      <button class="gray" id="btnN1">−1s</button>
+      <button class="gray" id="btnP1">+1s</button>
+    </div>
+    <div class="row">
+      <button id="btnHalf1">1. Halbzeit</button>
+      <button id="btnHalf2">2. Halbzeit</button>
+      <button id="btnBreak">Halbzeitpause anzeigen: AUS</button>
+    </div>
+    <div class="hint">Tastatur: <b>Leertaste</b> = Start/Pause, <b>R</b> = Shotclock-Reset 60, <b>H</b> = Halbzeitpause.</div>
+  </section>
+
+  <section>
+    <h2>Shotclock</h2>
+    <div class="bigdisp" id="dispShot">60</div>
+    <div class="row">
+      <button id="btnShotReset" class="big">↺ Reset auf 60 (läuft sofort weiter)</button>
+      <button class="gray" id="btnShotStop">Shot anhalten</button>
+      <label> Warnton ab (Sekunden) <input type="number" id="inWarn" min="1" max="59" value="10"></label>
+    </div>
+    <div class="hint">Die Shotclock läuft nur, wenn auch die Spielzeit läuft. Nach Ablauf bleibt sie auf 0, bis sie zurückgesetzt wird.</div>
+  </section>
+
+  <section>
+    <h2>Töne (eigene Dateien wählbar, sonst Signalton)</h2>
+    <div class="row">
+      <label>Spielzeitende: <input type="file" id="fileHorn" accept="audio/*"></label>
+      <span class="filelbl" id="lblHorn"></span>
+      <button class="gray" data-test="horn">Test</button>
+    </div>
+    <div class="row">
+      <label>Shotclock abgelaufen: <input type="file" id="fileShot" accept="audio/*"></label>
+      <span class="filelbl" id="lblShot"></span>
+      <button class="gray" data-test="shot">Test</button>
+    </div>
+    <div class="row">
+      <label>Shotclock-Warnung: <input type="file" id="fileWarn" accept="audio/*"></label>
+      <span class="filelbl" id="lblWarn"></span>
+      <button class="gray" data-test="warn">Test</button>
+    </div>
+  </section>
+</div>
+
+<!-- ================= ANZEIGE ================= -->
+<div id="board" style="display:none">
+  <div class="el teamA" data-el="teamA">HEIM</div>
+  <div class="el teamB" data-el="teamB">GAST</div>
+  <div class="el score"  data-el="score">0 : 0</div>
+  <div class="el time"   data-el="time">10:00</div>
+  <div class="el shot"   data-el="shot">60</div>
+  <div class="el half"   data-el="half">1. HALBZEIT</div>
+  <div id="editHint">Bearbeitungsmodus: Ziehen zum Verschieben · Mausrad für Größe · Taste E beendet</div>
+</div>
+
+<script>
+(function(){
+'use strict';
+const SHOT_MS = 60 * 1000;
+const CHANNEL = 'kanupolo_scoreboard';
+const LAYOUT_KEY = 'kp_layout_v1';
+const IS_DISPLAY = new URLSearchParams(location.search).has('display');
+
+/* ============================================================
+   ANZEIGE (externes Fenster)
+   ============================================================ */
+if (IS_DISPLAY) {
+  const board = document.getElementById('board');
+  const els = {};
+  document.querySelectorAll('.el').forEach(el => els[el.dataset.el] = el);
+  let state = null;
+  let editMode = false;
+  const ch = new BroadcastChannel(CHANNEL);
+
+  const defaults = {
+    teamA: (w,h) => ({ x: w*0.22, y: h*0.12, s: 1 }),
+    teamB: (w,h) => ({ x: w*0.78, y: h*0.12, s: 1 }),
+    score: (w,h) => ({ x: w*0.50, y: h*0.12, s: 1 }),
+    time:  (w,h) => ({ x: w*0.50, y: h*0.48, s: 1 }),
+    shot:  (w,h) => ({ x: w*0.50, y: h*0.78, s: 1 }),
+    half:  (w,h) => ({ x: w*0.50, y: h*0.04, s: 1 })
+  };
+
+  function loadLayout() {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(LAYOUT_KEY)); } catch(e){}
+    const w = innerWidth, h = innerHeight;
+    for (const id in els) {
+      const d = (saved && saved[id]) || defaults[id](w,h);
+      els[id].style.left = d.x + 'px';
+      els[id].style.top  = d.y + 'px';
+      els[id].style.setProperty('--s', d.s || 1);
+    }
+  }
+
+  function saveLayout() {
+    const out = {};
+    for (const id in els) {
+      out[id] = {
+        x: parseFloat(els[id].style.left),
+        y: parseFloat(els[id].style.top),
+        s: parseFloat(els[id].style.getPropertyValue('--s')) || 1
+      };
+    }
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify(out));
+  }
+
+  function setEdit(on) {
+    editMode = on;
+    document.body.classList.toggle('edit', on);
+  }
+
+  function fmt(ms) {
+    const s = Math.max(0, Math.ceil(ms / 1000));
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }
+
+  function render() {
+    if (state) {
+      const now = Date.now();
+      const gameRem = state.gameRunning
+        ? Math.max(0, state.gameRemMs - (now - state.gameLastTs))
+        : Math.max(0, state.gameRemMs);
+      const shotRunning = state.gameRunning && state.shotActive;
+      const shotRem = shotRunning
+        ? Math.max(0, state.shotRemMs - (now - state.shotLastTs))
+        : Math.max(0, state.shotRemMs);
+
+      els.teamA.textContent = state.teamA || ' ';
+      els.teamB.textContent = state.teamB || ' ';
+      els.score.textContent = state.scoreA + ' : ' + state.scoreB;
+      els.time.textContent  = fmt(gameRem);
+      els.shot.textContent  = Math.ceil(shotRem / 1000);
+      els.half.textContent  = state.breakActive
+        ? 'HALBZEIT'
+        : (state.half === 1 ? '1. HALBZEIT' : '2. HALBZEIT');
+
+      els.time.classList.toggle('zero', gameRem <= 0);
+      els.shot.classList.toggle('warn', shotRem <= state.warnSec * 1000);
+
+      for (const id in els) els[id].style.display = state.show[id] ? '' : 'none';
+      board.style.fontFamily = state.font;
+    }
+    requestAnimationFrame(render);
+  }
+
+  ch.onmessage = e => {
+    const m = e.data;
+    if (m.type === 'state') state = m.state;
+    else if (m.type === 'edit') setEdit(m.on);
+  };
+  ch.postMessage({ type: 'hello' });
+
+  addEventListener('keydown', e => {
+    if (e.key === 'f' || e.key === 'F') {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else document.documentElement.requestFullscreen().catch(()=>{});
+    }
+    if ((e.key === 'e' || e.key === 'E') && editMode) setEdit(false);
+  });
+
+  for (const id in els) {
+    const el = els[id];
+    el.addEventListener('pointerdown', e => {
+      if (!editMode) return;
+      e.preventDefault();
+      el.setPointerCapture(e.pointerId);
+      const sx = e.clientX - parseFloat(el.style.left);
+      const sy = e.clientY - parseFloat(el.style.top);
+      const move = ev => {
+        el.style.left = (ev.clientX - sx) + 'px';
+        el.style.top  = (ev.clientY - sy) + 'px';
+      };
+      const up = () => {
+        el.removeEventListener('pointermove', move);
+        el.removeEventListener('pointerup', up);
+        saveLayout();
+      };
+      el.addEventListener('pointermove', move);
+      el.addEventListener('pointerup', up);
+    });
+    el.addEventListener('wheel', e => {
+      if (!editMode) return;
+      e.preventDefault();
+      let s = parseFloat(el.style.getPropertyValue('--s')) || 1;
+      s = Math.min(3, Math.max(0.3, s * (1 - e.deltaY * 0.001)));
+      el.style.setProperty('--s', s);
+      saveLayout();
+    }, { passive: false });
+  }
+
+  loadLayout();
+  render();
+  return;
+}
+
+/* ============================================================
+   STEUERUNG
+   ============================================================ */
+const $ = id => document.getElementById(id);
+const ch = new BroadcastChannel(CHANNEL);
+let editMode = false;
+
+const state = {
+  teamA: 'HEIM', teamB: 'GAST',
+  scoreA: 0, scoreB: 0,
+  gameSetMs: 10 * 60 * 1000,
+  gameRemMs: 10 * 60 * 1000,
+  gameRunning: false,
+  gameLastTs: 0,
+  shotRemMs: SHOT_MS,
+  shotActive: true,
+  shotLastTs: 0,
+  half: 1,
+  breakActive: false,
+  warnSec: 10,
+  font: "system-ui, sans-serif",
+  show: { teamA:true, teamB:true, score:true, time:true, shot:true, half:true }
+};
+let warned = false;
+
+/* ---------- Töne ---------- */
+const soundFiles = { horn:null, shot:null, warn:null };
+let audioCtx = null;
+
+function ensureCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function beepFallback(name) {
+  ensureCtx();
+  const t = audioCtx.currentTime;
+  const mk = (freq, start, dur) => {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'square'; o.frequency.value = freq;
+    o.connect(g); g.connect(audioCtx.destination);
+    g.gain.setValueAtTime(0.25, t + start);
+    g.gain.setValueAtTime(0, t + start + dur);
+    o.start(t + start); o.stop(t + start + dur + 0.05);
+  };
+  if (name === 'horn')      { mk(320, 0, 1.2); mk(320, 1.3, 1.2); }
+  else if (name === 'shot') { mk(400, 0, 0.9); }
+  else                      { mk(880, 0, 0.15); mk(880, 0.25, 0.15); }
+}
+
+function playSound(name) {
+  const url = soundFiles[name];
+  if (url) {
+    const a = new Audio(url);
+    a.play().catch(() => beepFallback(name));
+  } else {
+    beepFallback(name);
+  }
+}
+
+[['fileHorn','horn','lblHorn'], ['fileShot','shot','lblShot'], ['fileWarn','warn','lblWarn']]
+.forEach(([input, key, label]) => {
+  $(input).addEventListener('change', e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    if (soundFiles[key]) URL.revokeObjectURL(soundFiles[key]);
+    soundFiles[key] = URL.createObjectURL(f);
+    $(label).textContent = f.name;
+  });
+});
+document.querySelectorAll('[data-test]').forEach(b =>
+  b.addEventListener('click', () => playSound(b.dataset.test)));
+
+/* ---------- Synchronisation ---------- */
+function sendState() { ch.postMessage({ type:'state', state }); }
+ch.onmessage = e => { if (e.data.type === 'hello') sendState(); };
+
+/* ---------- Uhr-Logik ---------- */
+function tick() {
+  const now = Date.now();
+  if (state.gameRunning) {
+    state.gameRemMs -= now - state.gameLastTs;
+    state.gameLastTs = now;
+    if (state.gameRemMs <= 0) {
+      state.gameRemMs = 0;
+      state.gameRunning = false;
+      playSound('horn');
+    } else if (state.shotActive) {
+      state.shotRemMs -= now - state.shotLastTs;
+      state.shotLastTs = now;
+      if (state.shotRemMs <= 0) {
+        state.shotRemMs = 0;
+        state.shotActive = false;
+        playSound('shot');
+      } else if (!warned && state.shotRemMs <= state.warnSec * 1000) {
+        warned = true;
+        playSound('warn');
+      }
+    }
+  }
+  updateUI();
+  sendState();
+}
+setInterval(tick, 100);
+
+function startGame() {
+  if (state.gameRemMs <= 0 || state.gameRunning) return;
+  state.gameRunning = true;
+  state.gameLastTs = Date.now();
+  if (state.shotActive) state.shotLastTs = state.gameLastTs;
+  warned = false;
+}
+function stopGame() {
+  if (!state.gameRunning) return;
+  const now = Date.now();
+  state.gameRemMs = Math.max(0, state.gameRemMs - (now - state.gameLastTs));
+  if (state.shotActive) state.shotRemMs = Math.max(0, state.shotRemMs - (now - state.shotLastTs));
+  state.gameRunning = false;
+  warned = false;
+}
+function resetShot() {
+  state.shotRemMs = SHOT_MS;
+  state.shotActive = true;
+  warned = false;
+  if (state.gameRunning) state.shotLastTs = Date.now();
+}
+function setGameTime(ms) {
+  stopGame();
+  state.gameSetMs = ms;
+  state.gameRemMs = ms;
+  resetShot();
+}
+
+/* ---------- UI ---------- */
+function fmt(ms) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+
+function updateUI() {
+  const now = Date.now();
+  const gameRem = state.gameRunning ? Math.max(0, state.gameRemMs - (now - state.gameLastTs)) : state.gameRemMs;
+  const shotRunning = state.gameRunning && state.shotActive;
+  const shotRem = shotRunning ? Math.max(0, state.shotRemMs - (now - state.shotLastTs)) : state.shotRemMs;
+
+  $('dispTime').textContent = fmt(gameRem);
+  $('dispTime').classList.toggle('warn', gameRem <= 0);
+  $('dispShot').textContent = Math.ceil(shotRem / 1000);
+  $('dispShot').classList.toggle('warn', shotRem <= state.warnSec * 1000);
+  $('dispScoreA').textContent = state.scoreA;
+  $('dispScoreB').textContent = state.scoreB;
+
+  const bg = $('btnGame');
+  bg.textContent = state.gameRunning ? '⏸ Pause' : '▶ Start';
+  bg.className = 'big ' + (state.gameRunning ? 'stop' : 'run');
+  $('btnEdit').textContent = 'Bearbeitungsmodus Anzeige: ' + (editMode ? 'AN' : 'AUS');
+  $('btnBreak').textContent = 'Halbzeitpause anzeigen: ' + (state.breakActive ? 'AN' : 'AUS');
+}
+
+/* ---------- Events ---------- */
+$('btnOpen').addEventListener('click', () => {
+  window.open(location.pathname + '?display=1', 'kp_display',
+    'width=1280,height=720');
+});
+
+$('btnEdit').addEventListener('click', () => {
+  editMode = !editMode;
+  ch.postMessage({ type:'edit', on: editMode });
+  updateUI();
+});
+
+$('fontSel').addEventListener('change', e => { state.font = e.target.value; });
+document.querySelectorAll('[data-vis]').forEach(cb =>
+  cb.addEventListener('change', () => { state.show[cb.dataset.vis] = cb.checked; }));
+
+$('nameA').addEventListener('input', e => state.teamA = e.target.value);
+$('nameB').addEventListener('input', e => state.teamB = e.target.value);
+$('inWarn').addEventListener('change', e => {
+  state.warnSec = Math.max(1, Math.min(59, parseInt(e.target.value) || 10));
+  e.target.value = state.warnSec;
+});
+
+document.querySelectorAll('[data-goal]').forEach(b =>
+  b.addEventListener('click', () => {
+    state['score' + b.dataset.goal]++;
+  }));
+document.querySelectorAll('[data-ungoal]').forEach(b =>
+  b.addEventListener('click', () => {
+    const k = 'score' + b.dataset.ungoal;
+    if (state[k] > 0) state[k]--;
+  }));
+
+$('btnSetTime').addEventListener('click', () => {
+  const m = Math.max(0, parseInt($('inMin').value) || 0);
+  const s = Math.max(0, Math.min(59, parseInt($('inSec').value) || 0));
+  setGameTime((m * 60 + s) * 1000);
+});
+$('btnGame').addEventListener('click', () => state.gameRunning ? stopGame() : startGame());
+$('btnResetTime').addEventListener('click', () => setGameTime(state.gameSetMs));
+$('btnN1').addEventListener('click', () => {
+  if (!state.gameRunning) state.gameRemMs = Math.max(0, state.gameRemMs - 1000);
+});
+$('btnP1').addEventListener('click', () => {
+  if (!state.gameRunning) state.gameRemMs = Math.min(state.gameSetMs, state.gameRemMs + 1000);
+});
+
+$('btnHalf1').addEventListener('click', () => { state.half = 1; });
+$('btnHalf2').addEventListener('click', () => { state.half = 2; });
+$('btnBreak').addEventListener('click', () => { state.breakActive = !state.breakActive; });
+
+$('btnShotReset').addEventListener('click', resetShot);
+$('btnShotStop').addEventListener('click', () => { state.shotActive = false; });
+
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.code === 'Space') { e.preventDefault(); state.gameRunning ? stopGame() : startGame(); }
+  if (e.key === 'r' || e.key === 'R') resetShot();
+  if (e.key === 'h' || e.key === 'H') state.breakActive = !state.breakActive;
+});
+
+updateUI();
+sendState();
+})();
+</script>
+</body>
+</html>
