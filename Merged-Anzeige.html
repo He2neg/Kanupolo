@@ -1,0 +1,1088 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sportanzeige – Steuerpult</title>
+<style>
+  :root {
+    --bg: #12161b;
+    --panel: #1b2129;
+    --line: #2d3641;
+    --text: #e8ecf1;
+    --muted: #8a96a5;
+    --amber: #ffb000;
+    --red: #ff4a3d;
+    --green: #3ecf8e;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 20px;
+    background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; font-weight: 600; }
+  .sub { color: var(--muted); font-size: 14px; margin-bottom: 18px; }
+  .topbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 18px; }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .panel.full { grid-column: 1 / -1; }
+  .panel h2 { font-size: 15px; margin: 0 0 12px; font-weight: 600; color: var(--muted); }
+  .readout {
+    font-family: "Bahnschrift", "DIN Alternate", "Arial Narrow", system-ui, sans-serif;
+    font-weight: 700; font-variant-numeric: tabular-nums;
+    text-align: center; line-height: 1; margin: 6px 0 14px;
+  }
+  .score .readout { font-size: 72px; }
+  .period .readout { font-size: 40px; }
+  .time .readout { font-size: 64px; color: var(--amber); }
+  .shot .readout { font-size: 72px; color: var(--red); }
+  .shot .readout.ok { color: var(--green); }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; align-items: center; }
+  .row:last-child { margin-bottom: 0; }
+  button {
+    font: inherit; font-weight: 600; cursor: pointer;
+    background: #2a333e; color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px;
+    padding: 10px 14px; min-width: 52px;
+  }
+  button:hover { background: #343f4c; }
+  button:disabled { opacity: .4; cursor: default; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+  button.primary { background: var(--amber); color: #1a1300; border-color: var(--amber); }
+  button.primary:hover { background: #ffc233; }
+  button.danger { background: #3a1f1d; border-color: #6b2e29; color: #ffb4ad; }
+  button.wide { flex: 1; }
+  input[type=text], input[type=number], select {
+    font: inherit; color: var(--text); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px;
+  }
+  input[type=number] { width: 78px; }
+  input[type=color] {
+    width: 48px; height: 38px; padding: 2px; cursor: pointer;
+    background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+  }
+  input.name { width: 100%; font-weight: 600; }
+  label { color: var(--muted); font-size: 14px; display: inline-flex; gap: 6px; align-items: center; }
+  .hint { color: var(--muted); font-size: 13px; line-height: 1.5; }
+  kbd { background: #2a333e; border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; font-size: 12px; }
+  .status { font-size: 13px; color: var(--muted); }
+  .status.on { color: var(--green); }
+  table.layout { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+  table.layout th, table.layout td {
+    padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--line); font-size: 14px;
+  }
+  table.layout th { color: var(--muted); font-weight: 600; }
+  table.layout td input[type=number] { width: 76px; padding: 6px 8px; }
+  table.layout tr.sel td { background: #20303a; }
+  .keycap {
+    display: inline-block; min-width: 96px; text-align: center;
+    background: #2a333e; border: 1px solid var(--line); border-radius: 6px;
+    padding: 4px 10px; font-weight: 600; font-size: 14px;
+  }
+  .keycap.rec { border-color: var(--amber); color: var(--amber); }
+  table.layout td button { padding: 6px 10px; min-width: 0; }
+  .filelbl { font-size: 12px; color: #7fb0e0; max-width: 200px; display: inline-block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+
+  /* ===== Anzeige-Modus (dieser Tab mit ?display=1) ===== */
+  body.display { background: #000; overflow: hidden; }
+  #board { position: fixed; inset: 0; background: #000; overflow: hidden; display: none; }
+  .el {
+    position: absolute; transform: translate(-50%,-50%) scale(var(--s,1));
+    font-weight: bold; white-space: nowrap; text-align: center; line-height: 1;
+    color: #fff; text-shadow: 0 0 12px rgba(0,0,0,.9);
+    font-family: "Bahnschrift", "DIN Alternate", "Arial Narrow", system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  .el.name  { font-size: 5vw; }
+  .el.score { font-size: 10vw; }
+  .el.time  { font-size: 12vw; color: var(--amber); }
+  .el.time.zero { color: var(--red); }
+  .el.shot  { font-size: 9vw; color: var(--red); }
+  .el.shot.ok { color: var(--green); }
+  .el.period { font-size: 3.5vw; letter-spacing: .2em; color: #8fd3ff; }
+  body.display.edit .el { outline: 2px dashed #00aaff; cursor: move; }
+  #editHint {
+    display: none; position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%);
+    background: rgba(0,170,255,.85); color: #000; padding: 6px 14px; border-radius: 6px;
+    font-size: 14px; z-index: 10; font-family: system-ui, sans-serif;
+  }
+  body.display.edit #editHint { display: block; }
+</style>
+</head>
+<body>
+
+<!-- ================= STEUERUNG ================= -->
+<div id="control">
+<h1>Sportanzeige</h1>
+<div class="sub">Dieses Fenster ist das Steuerpult. Die Anzeige l&auml;uft in einem eigenen Fenster/Tab und verbindet sich automatisch neu.</div>
+
+<div class="topbar">
+  <button class="primary" id="openDisplay">Anzeigefenster &ouml;ffnen</button>
+  <button id="selfDisplay">Diesen Tab zur Anzeige machen</button>
+  <span class="status" id="dispStatus">Anzeige nicht ge&ouml;ffnet</span>
+</div>
+
+<div class="grid">
+
+  <!-- Heim -->
+  <section class="panel score">
+    <h2>Heim</h2>
+    <div class="row"><input type="text" class="name" id="nameA" value="HEIM" maxlength="14" aria-label="Name Heim"></div>
+    <div class="readout" id="dispScoreA">0</div>
+    <div class="row">
+      <button class="wide" data-goal="A" data-d="1">+1</button>
+      <button class="wide" data-goal="A" data-d="2">+2</button>
+      <button class="wide" data-goal="A" data-d="3">+3</button>
+      <button class="danger" data-goal="A" data-d="-1">&minus;1</button>
+    </div>
+  </section>
+
+  <!-- Gast -->
+  <section class="panel score">
+    <h2>Gast</h2>
+    <div class="row"><input type="text" class="name" id="nameB" value="GAST" maxlength="14" aria-label="Name Gast"></div>
+    <div class="readout" id="dispScoreB">0</div>
+    <div class="row">
+      <button class="wide" data-goal="B" data-d="1">+1</button>
+      <button class="wide" data-goal="B" data-d="2">+2</button>
+      <button class="wide" data-goal="B" data-d="3">+3</button>
+      <button class="danger" data-goal="B" data-d="-1">&minus;1</button>
+    </div>
+  </section>
+
+  <!-- Optik -->
+  <section class="panel names">
+    <h2>Schrift &amp; Farben</h2>
+    <div class="row"><label>Schriftart <select id="fontSel"></select></label></div>
+    <div class="row">
+      <label>Farbe Heim <input type="color" id="colA" value="#c9d1db"></label>
+      <label>Farbe Gast <input type="color" id="colB" value="#c9d1db"></label>
+    </div>
+    <div class="row" id="visRow"></div>
+    <div class="hint">Die Schriftarten stammen vom Betriebssystem. Fehlt eine, nimmt der Browser eine &auml;hnliche.</div>
+  </section>
+
+  <!-- Halbzeit -->
+  <section class="panel period">
+    <h2>Halbzeit</h2>
+    <div class="readout" id="periodTxt">1. Halbzeit</div>
+    <div class="row">
+      <button id="periodPrev">&lsaquo; Zur&uuml;ck</button>
+      <button class="primary wide" id="periodNext">N&auml;chste Halbzeit &rsaquo;</button>
+    </div>
+    <div class="row">
+      <label>Anzeigeformat
+        <select id="periodMode">
+          <option value="full">Ausgeschrieben (1. Halbzeit)</option>
+          <option value="short">Kurz (1. HZ)</option>
+          <option value="off">Ausblenden</option>
+        </select>
+      </label>
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="periodReset" checked> Beim Wechsel Spielzeit und Shotclock zur&uuml;cksetzen</label>
+    </div>
+    <div class="row">
+      <button id="btnBreak">Pause anzeigen: AUS</button>
+    </div>
+    <div class="hint">Die Spielzeit springt beim Wechsel auf den zuletzt mit &bdquo;Setzen&ldquo; eingestellten Wert.</div>
+  </section>
+
+  <!-- Spielzeit -->
+  <section class="panel time">
+    <h2>Spielzeit</h2>
+    <div class="readout" id="dispTime">10:00</div>
+    <div class="row">
+      <button class="primary wide" id="btnGame">Start</button>
+    </div>
+    <div class="row">
+      <label>Min <input type="number" id="inMin" min="0" max="999" value="10"></label>
+      <label>Sek <input type="number" id="inSec" min="0" max="59" value="0"></label>
+      <button id="btnSetTime">Setzen</button>
+    </div>
+    <div class="row">
+      <button data-adj="-60">&minus;1 min</button>
+      <button data-adj="-1">&minus;1 s</button>
+      <button data-adj="1">+1 s</button>
+      <button data-adj="60">+1 min</button>
+    </div>
+    <div class="row">
+      <label>Z&auml;hlrichtung
+        <select id="dir">
+          <option value="down">abw&auml;rts</option>
+          <option value="up">aufw&auml;rts</option>
+        </select>
+      </label>
+    </div>
+  </section>
+
+  <!-- Shotclock -->
+  <section class="panel shot">
+    <h2>Shotclock</h2>
+    <div class="readout" id="dispShot">60</div>
+    <div class="row">
+      <button class="primary wide" id="shotStart">Start</button>
+      <button class="wide" id="shotPause">Pause</button>
+      <button class="wide" id="shotStop">Stop</button>
+    </div>
+    <div class="row">
+      <button class="danger wide" id="shotReset">Reset</button>
+    </div>
+    <div class="row">
+      <label>Startwert (s) <input type="number" id="shotPreset" min="1" max="999" value="60"></label>
+      <button data-preset="60">60</button>
+      <button data-preset="30">30</button>
+      <button data-preset="24">24</button>
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="warnOn" checked> Warnton bei</label>
+      <label><input type="number" id="inWarn" min="1" max="999" value="10"> s Restzeit</label>
+      <button id="warnTest">Testen</button>
+    </div>
+    <div class="hint">Die Shotclock z&auml;hlt nur, solange die Spielzeit l&auml;uft. <b>Start</b> schaltet sie scharf, sie l&auml;uft dann mit der Spielzeit an und h&auml;lt mit ihr an. <b>Pause</b> h&auml;lt sie an, <b>Start</b> l&auml;uft vom aktuellen Wert weiter. <b>Stop</b> h&auml;lt an und setzt auf den Startwert zur&uuml;ck. Die Zahl wird gr&uuml;n, solange sie wirklich z&auml;hlt.</div>
+  </section>
+
+  <!-- Layout -->
+  <section class="panel full">
+    <h2>Layout des Anzeigefensters</h2>
+    <div class="row">
+      <label><input type="checkbox" id="editMode"> Anordnung im Anzeigefenster bearbeiten</label>
+      <button id="layoutReset" class="danger">Layout zur&uuml;cksetzen</button>
+    </div>
+    <table class="layout">
+      <thead>
+        <tr><th>Element</th><th>X (%)</th><th>Y (%)</th><th>Gr&ouml;&szlig;e (%)</th><th>Sichtbar</th></tr>
+      </thead>
+      <tbody id="layoutRows"></tbody>
+    </table>
+    <div class="hint">
+      X und Y geben die Mitte des Elements in Prozent der Fensterbreite und -h&ouml;he an (0/0 = oben links).
+      Im Bearbeitungsmodus ziehst du die Elemente im Anzeigefenster mit der Maus und &auml;nderst die Gr&ouml;&szlig;e mit dem Mausrad.
+      Das Anzeigefenster kannst du auch mit <kbd>E</kbd> in den Bearbeitungsmodus schalten. Das Layout bleibt im Browser gespeichert.
+      Die Halbzeit blendest du &uuml;ber das Anzeigeformat im Feld &bdquo;Halbzeit&ldquo; aus.
+    </div>
+  </section>
+
+  <!-- Hotkeys -->
+  <section class="panel full">
+    <h2>Hotkeys (z. B. f&uuml;r Stream Deck)</h2>
+    <table class="layout">
+      <thead>
+        <tr><th>Aktion</th><th>Taste</th><th></th></tr>
+      </thead>
+      <tbody id="hkRows"></tbody>
+    </table>
+    <div class="row">
+      <button id="hkDefaults">Standard wiederherstellen</button>
+    </div>
+    <div class="hint">
+      <b>Zuweisen</b> klicken und dann die gew&uuml;nschte Taste oder Tastenkombination dr&uuml;cken, <kbd>Esc</kbd> bricht ab.
+      Voreingestellt sind <kbd>F13</kbd> bis <kbd>F23</kbd>. Diese Tasten gibt es auf normalen Tastaturen nicht, sie kollidieren also mit nichts.
+      Beim Stream Deck legst du pro Taste die Aktion &bdquo;Hotkey&ldquo; (Ordner &bdquo;System&ldquo;) an und tr&auml;gst dort dieselbe Taste ein.
+      Bietet deine Software F13 bis F24 nicht an, vergib hier eine eigene Kombination, zum Beispiel <kbd>Strg</kbd>+<kbd>Alt</kbd>+<kbd>1</kbd>.
+      Die Hotkeys wirken auch, w&auml;hrend du in ein Textfeld tippst, solange sie F-Tasten oder Kombinationen mit Strg/Alt sind.
+      <br><b>Wichtig:</b> Tastendr&uuml;cke gehen immer an das Fenster im Vordergrund. Die Hotkeys funktionieren im Steuerpult und im Anzeigefenster, aber nicht, wenn ein anderes Programm vorne ist.
+    </div>
+  </section>
+
+  <!-- Töne -->
+  <section class="panel full">
+    <h2>T&ouml;ne (eigene Dateien w&auml;hlbar, sonst Signalton)</h2>
+    <div class="row">
+      <label><input type="checkbox" id="soundOn" checked> Signalton bei 0</label>
+    </div>
+    <div class="row">
+      <label>Spielzeitende: <input type="file" id="fileHorn" accept="audio/*"></label>
+      <span class="filelbl" id="lblHorn"></span>
+      <button class="gray" data-test="horn">Test</button>
+    </div>
+    <div class="row">
+      <label>Shotclock abgelaufen: <input type="file" id="fileShot" accept="audio/*"></label>
+      <span class="filelbl" id="lblShot"></span>
+      <button class="gray" data-test="shot">Test</button>
+    </div>
+    <div class="row">
+      <label>Shotclock-Warnung: <input type="file" id="fileWarn" accept="audio/*"></label>
+      <span class="filelbl" id="lblWarn"></span>
+      <button class="gray" data-test="warn">Test</button>
+    </div>
+  </section>
+
+</div>
+
+<p class="hint" style="margin-top:18px">
+  Tastatur: <kbd>Leertaste</kbd> Spielzeit Start/Stop &middot; <kbd>S</kbd> Shotclock Start/Pause &middot; <kbd>R</kbd> Shotclock Reset &middot; <kbd>H</kbd> Pause anzeigen &middot;
+  <kbd>F</kbd> Anzeige-Vollbild (nach Klick in die Anzeige) &middot; <kbd>E</kbd> Anordnung bearbeiten &middot; weitere Hotkeys siehe Feld &bdquo;Hotkeys&ldquo;
+</p>
+<p class="hint">
+  Vollbild ohne Rand: Anzeigefenster auf den gew&uuml;nschten Monitor ziehen, ins Fenster klicken und <kbd>F</kbd> dr&uuml;cken oder doppelklicken. Mit <kbd>Esc</kbd> im Anzeige-Tab geht es zur&uuml;ck zur Steuerung.
+  Die Anzeige verbindet sich automatisch neu, wenn ihr Tab oder Fenster neu geladen wird.
+</p>
+</div>
+
+<!-- ================= ANZEIGE ================= -->
+<div id="board">
+  <div class="el name"   data-el="nameA">HEIM</div>
+  <div class="el score"  data-el="scoreA">0</div>
+  <div class="el name"   data-el="nameB">GAST</div>
+  <div class="el score"  data-el="scoreB">0</div>
+  <div class="el period" data-el="period">1. HALBZEIT</div>
+  <div class="el time"   data-el="time">10:00</div>
+  <div class="el shot"   data-el="shotL">60</div>
+  <div class="el shot"   data-el="shotR">60</div>
+  <div id="editHint">Bearbeiten: ziehen = verschieben &middot; Mausrad = Gr&ouml;&szlig;e &middot; E = beenden</div>
+</div>
+
+<script>
+(function () {
+"use strict";
+
+var $ = function (id) { return document.getElementById(id); };
+var CHANNEL = "sportanzeige.merged";
+var BUS_KEY = CHANNEL + ".bus";
+var STORE_KEY = "sportanzeige.merged.v1";
+var IS_DISPLAY = new URLSearchParams(location.search).has("display");
+
+/* ---------- Konstanten ---------- */
+var PERIODS_FULL  = ["1. Halbzeit", "2. Halbzeit", "Verlängerung 1", "Verlängerung 2"];
+var PERIODS_SHORT = ["1. HZ", "2. HZ", "VL 1", "VL 2"];
+
+var FONTS = [
+  ["Bahnschrift (Standard)", '"Bahnschrift","DIN Alternate","Arial Narrow",system-ui,sans-serif'],
+  ["Impact",                 'Impact,"Haettenschweiler","Arial Narrow Bold",sans-serif'],
+  ["Arial Black",            '"Arial Black","Helvetica Neue",Arial,sans-serif'],
+  ["Trebuchet MS",           '"Trebuchet MS","Lucida Grande",sans-serif'],
+  ["Verdana",                'Verdana,Geneva,sans-serif'],
+  ["Georgia",                'Georgia,"Times New Roman",serif'],
+  ["Times New Roman",        '"Times New Roman",Times,serif'],
+  ["Palatino",               '"Palatino Linotype","Book Antiqua",Palatino,serif'],
+  ["Courier New",            '"Courier New",Courier,monospace'],
+  ["Schreibschrift",         '"Brush Script MT","Segoe Script","Lucida Handwriting",cursive']
+];
+
+var EL = [
+  { id: "nameA",  dom: "dNameA",  label: "Name Heim" },
+  { id: "scoreA", dom: "dScoreA", label: "Spielstand Heim" },
+  { id: "nameB",  dom: "dNameB",  label: "Name Gast" },
+  { id: "scoreB", dom: "dScoreB", label: "Spielstand Gast" },
+  { id: "period", dom: "dPeriod", label: "Halbzeit" },
+  { id: "time",   dom: "dTime",   label: "Spielzeit" },
+  { id: "shotL",  dom: "dShotL",  label: "Shotclock links" },
+  { id: "shotR",  dom: "dShotR",  label: "Shotclock rechts" }
+];
+
+function defaultLayout() {
+  return {
+    nameA:  { x: 18, y: 12, s: 1, v: true },
+    scoreA: { x: 18, y: 40, s: 1, v: true },
+    nameB:  { x: 82, y: 12, s: 1, v: true },
+    scoreB: { x: 82, y: 40, s: 1, v: true },
+    period: { x: 50, y: 12, s: 1, v: true },
+    time:   { x: 50, y: 40, s: 1, v: true },
+    shotL:  { x: 12, y: 80, s: 1, v: true },
+    shotR:  { x: 88, y: 80, s: 1, v: true }
+  };
+}
+
+function defaultShow() {
+  var o = {};
+  EL.forEach(function (e) { o[e.id] = true; });
+  return o;
+}
+
+/* ---------- Bus: BroadcastChannel + localStorage-Fallback ---------- */
+var ch = ("BroadcastChannel" in window) ? new BroadcastChannel(CHANNEL) : null;
+var busSeq = 0;
+
+function sendBus(msg) {
+  try { if (ch) ch.postMessage(msg); } catch (e) {}
+  try { localStorage.setItem(BUS_KEY, JSON.stringify({ s: ++busSeq, m: msg })); } catch (e) {}
+}
+function onBus(handler) {
+  if (ch) ch.onmessage = function (e) { handler(e.data); };
+  addEventListener("storage", function (e) {
+    if (e.key !== BUS_KEY || !e.newValue) return;
+    try { handler(JSON.parse(e.newValue).m); } catch (err) {}
+  });
+}
+
+/* ============================================================
+   ANZEIGE (Tab/Fenster mit ?display=1)
+   ============================================================ */
+if (IS_DISPLAY) {
+  var board = $("board");
+  $("control").style.display = "none";
+  document.body.classList.add("display");
+  board.style.display = "block";
+
+  var els = {};
+  document.querySelectorAll(".el").forEach(function (n) { els[n.getAttribute("data-el")] = n; });
+
+  var S = null;
+  var editMode = false;
+
+  function fmtGame(ms, dir) {
+    var s = Math.max(0, Math.round(ms / 1000));
+    if (dir === "down") s = Math.max(0, Math.ceil(ms / 1000));
+    else s = Math.floor(ms / 1000);
+    var m = Math.floor(s / 60), r = s % 60;
+    if (m > 99) return "99:59";
+    return m + ":" + String(r).padStart(2, "0");
+  }
+  function fmtShot(ms) { return String(Math.max(0, Math.ceil(ms / 1000))); }
+
+  function applyState(s) {
+    S = s;
+    board.style.fontFamily = s.font;
+    els.nameA.textContent = s.teamA || " ";
+    els.nameB.textContent = s.teamB || " ";
+    els.scoreA.textContent = String(s.scoreA);
+    els.scoreB.textContent = String(s.scoreB);
+    els.time.textContent = fmtGame(s.gameMs, s.gameDir);
+    els.shotL.textContent = fmtShot(s.shotMs);
+    els.shotR.textContent = fmtShot(s.shotMs);
+    els.period.textContent = s.breakActive
+      ? "PAUSE"
+      : (s.periodMode === "full" ? PERIODS_FULL[s.period] : PERIODS_SHORT[s.period]);
+
+    els.nameA.style.color = s.colA;
+    els.nameB.style.color = s.colB;
+    els.time.classList.toggle("zero", s.gameDir === "down" && s.gameMs <= 0);
+
+    var expired = s.shotMs <= 0;
+    var counting = s.shotRunning && s.gameRunning;
+    ["shotL", "shotR"].forEach(function (k) {
+      els[k].classList.toggle("expired", expired);
+      els[k].classList.toggle("ok", counting && !expired);
+    });
+
+    EL.forEach(function (e) {
+      var n = els[e.id];
+      var c = s.layout[e.id] || { x: 50, y: 50, s: 1, v: true };
+      n.style.left = c.x + "%";
+      n.style.top = c.y + "%";
+      n.style.transform = "translate(-50%,-50%) scale(" + c.s + ")";
+      var vis = c.v && !(e.id === "period" && s.periodMode === "off");
+      n.style.display = vis ? "" : "none";
+    });
+  }
+
+  function setEdit(on) {
+    editMode = !!on;
+    document.body.classList.toggle("edit", editMode);
+    $("editHint").textContent = editMode
+      ? "Bearbeiten: ziehen = verschieben \u00b7 Mausrad = Gr\u00f6\u00dfe \u00b7 E = beenden"
+      : "F = Vollbild \u00b7 E = Anordnung bearbeiten \u00b7 Esc = zur\u00fcck zur Steuerung";
+  }
+
+  onBus(function (m) {
+    if (!m) return;
+    if (m.type === "state") applyState(m.state);
+    else if (m.type === "edit") setEdit(m.on);
+  });
+
+  function announce() { sendBus({ type: "hello" }); }
+  announce();
+  setInterval(announce, 2000);
+
+  function toggleFullscreen() {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+  }
+
+  addEventListener("keydown", function (e) {
+    if (e.key === "f" || e.key === "F") toggleFullscreen();
+    else if (e.key === "e" || e.key === "E") setEdit(!editMode);
+    else if (e.key === "Escape") {
+      if (document.fullscreenElement) { document.exitFullscreen(); return; }
+      var u = new URL(location.href);
+      u.searchParams.delete("display");
+      location.href = u.href;
+    }
+  });
+  addEventListener("dblclick", function () { if (!editMode) toggleFullscreen(); });
+
+  function elFor(target) {
+    var n = target && target.closest ? target.closest(".el") : null;
+    if (!n) return null;
+    var id = n.getAttribute("data-el");
+    return EL.filter(function (e) { return e.id === id; })[0] || null;
+  }
+  function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+  function round1(v) { return Math.round(v * 10) / 10; }
+
+  var drag = null;
+  addEventListener("pointerdown", function (ev) {
+    if (!editMode || !S) return;
+    var e = elFor(ev.target);
+    if (!e) return;
+    drag = { id: e.id, sx: ev.clientX, sy: ev.clientY, ox: S.layout[e.id].x, oy: S.layout[e.id].y };
+    ev.preventDefault();
+  });
+  addEventListener("pointermove", function (ev) {
+    if (!drag || !S) return;
+    var c = S.layout[drag.id];
+    var x = drag.ox + (ev.clientX - drag.sx) / innerWidth * 100;
+    var y = drag.oy + (ev.clientY - drag.sy) / innerHeight * 100;
+    if (Math.abs(x - 50) < 1.2) x = 50;
+    c.x = round1(clamp(x, 0, 100));
+    c.y = round1(clamp(y, 0, 100));
+    applyState(S);
+    sendBus({ type: "layout", layout: S.layout });
+  });
+  addEventListener("pointerup", function () { drag = null; });
+  addEventListener("wheel", function (ev) {
+    if (!editMode || !S) return;
+    var e = elFor(ev.target);
+    if (!e) return;
+    ev.preventDefault();
+    var c = S.layout[e.id];
+    c.s = Math.round(clamp(c.s * (ev.deltaY < 0 ? 1.05 : 1 / 1.05), 0.2, 6) * 100) / 100;
+    applyState(S);
+    sendBus({ type: "layout", layout: S.layout });
+  }, { passive: false });
+
+  return;
+}
+
+/* ============================================================
+   STEUERUNG
+   ============================================================ */
+
+/* ---------- Zustand ---------- */
+var state = {
+  teamA: "HEIM", teamB: "GAST",
+  scoreA: 0, scoreB: 0,
+  gameMs: 10 * 60 * 1000, gameRunning: false, gameLast: 0, gameDir: "down", gameSetMs: 10 * 60 * 1000,
+  shotMs: 60000, shotPreset: 60000, shotRunning: false, shotLast: 0, warned: false,
+  period: 0, periodMode: "full", breakActive: false,
+  font: FONTS[0][1], colA: "#c9d1db", colB: "#c9d1db",
+  show: defaultShow(),
+  layout: defaultLayout()
+};
+
+var bindings = null;
+var recording = null;
+var lastHello = 0;
+
+/* ---------- Töne ---------- */
+var soundFiles = { horn: null, shot: null, warn: null };
+var audioCtx = null;
+
+function ensureCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === "suspended") audioCtx.resume();
+}
+function beepFallback(name) {
+  ensureCtx();
+  var t = audioCtx.currentTime;
+  var mk = function (freq, start, dur) {
+    var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = "square"; o.frequency.value = freq;
+    o.connect(g); g.connect(audioCtx.destination);
+    g.gain.setValueAtTime(0.25, t + start);
+    g.gain.setValueAtTime(0, t + start + dur);
+    o.start(t + start); o.stop(t + start + dur + 0.05);
+  };
+  if (name === "horn")      { mk(320, 0, 1.2); mk(320, 1.3, 1.2); }
+  else if (name === "shot") { mk(400, 0, 0.9); }
+  else                      { mk(880, 0, 0.15); mk(880, 0.25, 0.15); }
+}
+function playSound(name) {
+  if (!$("soundOn").checked) return;
+  var url = soundFiles[name];
+  if (url) {
+    var a = new Audio(url);
+    a.play().catch(function () { beepFallback(name); });
+  } else {
+    beepFallback(name);
+  }
+}
+
+[["fileHorn", "horn", "lblHorn"], ["fileShot", "shot", "lblShot"], ["fileWarn", "warn", "lblWarn"]]
+.forEach(function (triple) {
+  $(triple[0]).addEventListener("change", function (e) {
+    var f = e.target.files[0];
+    if (!f) return;
+    if (soundFiles[triple[1]]) URL.revokeObjectURL(soundFiles[triple[1]]);
+    soundFiles[triple[1]] = URL.createObjectURL(f);
+    $(triple[2]).textContent = f.name;
+  });
+});
+document.querySelectorAll("[data-test]").forEach(function (b) {
+  b.addEventListener("click", function () { playSound(b.getAttribute("data-test")); });
+});
+
+/* ---------- Warnung ---------- */
+function warnMs() {
+  if (!$("warnOn").checked) return -1;
+  var s = parseInt($("inWarn").value, 10);
+  return (s > 0 ? s : 10) * 1000;
+}
+function syncWarned() { state.warned = warnMs() < 0 || state.shotMs <= warnMs(); }
+
+/* ---------- Einstellungen speichern / laden ---------- */
+function saveSettings() {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify({
+      layout: state.layout, font: state.font, colA: state.colA, colB: state.colB,
+      pm: state.periodMode, show: state.show, hk: bindings
+    }));
+  } catch (e) {}
+}
+function loadSettings() {
+  var j = null;
+  try { j = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) {}
+  if (!j) return;
+  if (j.layout) EL.forEach(function (e) {
+    if (j.layout[e.id]) state.layout[e.id] = j.layout[e.id];
+  });
+  if (typeof j.font === "string") {
+    var hit = FONTS.filter(function (f) { return f[1] === j.font; })[0];
+    if (hit) state.font = j.font;
+  }
+  if (typeof j.colA === "string") state.colA = j.colA;
+  if (typeof j.colB === "string") state.colB = j.colB;
+  if (j.pm === "full" || j.pm === "short" || j.pm === "off") state.periodMode = j.pm;
+  if (j.show) EL.forEach(function (e) {
+    if (typeof j.show[e.id] === "boolean") state.show[e.id] = j.show[e.id];
+  });
+  if (j.hk) ACTIONS.forEach(function (a) {
+    if (typeof j.hk[a.id] === "string") bindings[a.id] = j.hk[a.id];
+  });
+}
+
+/* ---------- Uhren-Logik ---------- */
+function startGame() {
+  if (state.gameRunning) return;
+  if (state.gameDir === "down" && state.gameMs <= 0) return;
+  state.gameRunning = true;
+  state.gameLast = Date.now();
+}
+function stopGame() { state.gameRunning = false; }
+function toggleGame() {
+  if (state.gameRunning) stopGame();
+  else startGame();
+}
+function startShot() {
+  if (state.shotMs <= 0) return;
+  syncWarned();
+  state.shotRunning = true;
+  state.shotLast = Date.now();
+}
+function pauseShot() { state.shotRunning = false; }
+function resetShot() {
+  state.shotRunning = false;
+  state.shotMs = state.shotPreset;
+  syncWarned();
+}
+function goal(team, d) {
+  var k = "score" + team;
+  state[k] = Math.max(0, state[k] + d);
+}
+function periodStep(delta) {
+  var p = state.period + delta;
+  if (p < 0 || p >= PERIODS_FULL.length) return;
+  state.period = p;
+  if ($("periodReset").checked) {
+    stopGame();
+    state.gameMs = state.gameSetMs;
+    resetShot();
+  }
+}
+
+function tick() {
+  var now = Date.now();
+
+  if (state.gameRunning) {
+    var dt = now - state.gameLast; state.gameLast = now;
+    state.gameMs += state.gameDir === "down" ? -dt : dt;
+    if (state.gameDir === "down" && state.gameMs <= 0) {
+      state.gameMs = 0;
+      stopGame();
+      playSound("horn");
+    }
+  }
+
+  if (state.shotRunning) {
+    var dt2 = now - state.shotLast; state.shotLast = now;
+    if (state.gameRunning) {
+      state.shotMs -= dt2;
+      if (!state.warned && state.shotMs > 0 && state.shotMs <= warnMs()) {
+        state.warned = true;
+        playSound("warn");
+      }
+      if (state.shotMs <= 0) {
+        state.shotMs = 0;
+        state.shotRunning = false;
+        playSound("shot");
+      }
+    }
+  }
+
+  render();
+  sendBus({ type: "state", state: state });
+}
+
+/* ---------- Hotkeys ---------- */
+var ACTIONS = [
+  { id: "gameStart",  label: "Spielzeit Start",                  def: "F13", run: function () { startGame(); } },
+  { id: "gameStop",   label: "Spielzeit Stop",                   def: "F14", run: function () { stopGame(); } },
+  { id: "gameToggle", label: "Spielzeit Start/Stop umschalten",  def: "F15", run: function () { toggleGame(); } },
+  { id: "shotStart",  label: "Shotclock Start",                  def: "F16", run: function () { startShot(); } },
+  { id: "shotPause",  label: "Shotclock Pause",                  def: "F17", run: function () { pauseShot(); } },
+  { id: "shotReset",  label: "Shotclock Reset",                  def: "F18", run: function () { resetShot(); } },
+  { id: "goalA",      label: "Tor Heim +1",                      def: "F19", run: function () { goal("A", 1); } },
+  { id: "goalB",      label: "Tor Gast +1",                      def: "F20", run: function () { goal("B", 1); } },
+  { id: "goalAm",     label: "Tor Heim \u22121 (Korrektur)",      def: "F21", run: function () { goal("A", -1); } },
+  { id: "goalBm",     label: "Tor Gast \u22121 (Korrektur)",      def: "F22", run: function () { goal("B", -1); } },
+  { id: "shotToggle", label: "Shotclock Start/Pause umschalten", def: "F23", run: function () { if (state.shotRunning) pauseShot(); else startShot(); } },
+  { id: "goalA2",     label: "Tor Heim +2",                      def: "",    run: function () { goal("A", 2); } },
+  { id: "goalB2",     label: "Tor Gast +2",                      def: "",    run: function () { goal("B", 2); } },
+  { id: "goalA3",     label: "Tor Heim +3",                      def: "",    run: function () { goal("A", 3); } },
+  { id: "goalB3",     label: "Tor Gast +3",                      def: "",    run: function () { goal("B", 3); } },
+  { id: "periodNext", label: "N\u00e4chste Halbzeit",             def: "",    run: function () { periodStep(1); } },
+  { id: "periodPrev", label: "Vorige Halbzeit",                  def: "",    run: function () { periodStep(-1); } },
+  { id: "breakToggle",label: "Pause anzeigen umschalten",        def: "",    run: function () { state.breakActive = !state.breakActive; } }
+];
+
+function defaultBindings() {
+  var b = {};
+  ACTIONS.forEach(function (a) { b[a.id] = a.def; });
+  return b;
+}
+bindings = defaultBindings();
+
+function comboOf(e) {
+  if (/^(Control|Shift|Alt|Meta)(Left|Right)$/.test(e.code)) return "";
+  return (e.ctrlKey ? "Ctrl+" : "") + (e.altKey ? "Alt+" : "") +
+         (e.shiftKey ? "Shift+" : "") + (e.metaKey ? "Meta+" : "") + e.code;
+}
+function prettyCombo(c) {
+  if (!c) return "–";
+  return c.split("+").map(function (p) {
+    if (p === "Ctrl") return "Strg";
+    if (/^Key/.test(p)) return p.slice(3);
+    if (/^Digit/.test(p)) return p.slice(5);
+    if (/^Numpad/.test(p)) return "Num " + p.slice(6);
+    if (p === "Space") return "Leertaste";
+    return p;
+  }).join("+");
+}
+
+function hotkeyHandler(e) {
+  if (!e.code) return;
+
+  if (recording) {
+    e.preventDefault(); e.stopPropagation();
+    if (e.code === "Escape") { recording = null; renderHotkeys(); return; }
+    var c = comboOf(e);
+    if (!c) return;
+    Object.keys(bindings).forEach(function (k) { if (bindings[k] === c) bindings[k] = ""; });
+    bindings[recording] = c;
+    recording = null;
+    saveSettings();
+    renderHotkeys();
+    return;
+  }
+
+  var combo = comboOf(e);
+  if (!combo) return;
+  var hit = null;
+  ACTIONS.forEach(function (a) { if (bindings[a.id] === combo) hit = a; });
+  if (!hit) return;
+
+  var tag = ((e.target && e.target.tagName) || "").toLowerCase();
+  var typing = tag === "input" || tag === "select" || tag === "textarea";
+  var plain = !e.ctrlKey && !e.altKey && !e.metaKey && !/^F\d{1,2}$/.test(e.code);
+  if (typing && plain) return;
+
+  e.preventDefault(); e.stopPropagation();
+  if (e.repeat) return;
+  hit.run();
+  render();
+}
+document.addEventListener("keydown", hotkeyHandler, true);
+
+function renderHotkeys() {
+  var tb = $("hkRows");
+  tb.innerHTML = "";
+  ACTIONS.forEach(function (a) {
+    var tr = document.createElement("tr");
+    var isRec = recording === a.id;
+    var cap = document.createElement("span");
+    cap.className = "keycap" + (isRec ? " rec" : "");
+    cap.textContent = isRec ? "Taste drücken …" : prettyCombo(bindings[a.id]);
+    var td1 = document.createElement("td"); td1.textContent = a.label;
+    var td2 = document.createElement("td"); td2.appendChild(cap);
+    var td3 = document.createElement("td");
+    var b1 = document.createElement("button");
+    b1.textContent = isRec ? "Abbrechen" : "Zuweisen";
+    b1.setAttribute("data-hk", a.id); b1.setAttribute("data-act", "rec");
+    var b2 = document.createElement("button");
+    b2.textContent = "Löschen";
+    b2.setAttribute("data-hk", a.id); b2.setAttribute("data-act", "clr");
+    td3.appendChild(b1); td3.appendChild(document.createTextNode(" ")); td3.appendChild(b2);
+    tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3);
+    tb.appendChild(tr);
+  });
+}
+$("hkRows").addEventListener("click", function (ev) {
+  var b = ev.target.closest("button");
+  if (!b) return;
+  var id = b.getAttribute("data-hk"), act = b.getAttribute("data-act");
+  if (act === "rec") { recording = (recording === id) ? null : id; }
+  else if (act === "clr") { bindings[id] = ""; recording = null; saveSettings(); }
+  renderHotkeys();
+});
+$("hkDefaults").addEventListener("click", function () {
+  bindings = defaultBindings(); recording = null; saveSettings(); renderHotkeys();
+});
+
+/* ---------- Layout-Tabelle ---------- */
+function buildLayoutTable() {
+  var tb = $("layoutRows");
+  tb.innerHTML = "";
+  EL.forEach(function (e) {
+    var tr = document.createElement("tr");
+    tr.setAttribute("data-id", e.id);
+    var visCell = e.id === "period"
+      ? '<span class="hint">über „Anzeigeformat“</span>'
+      : '<input type="checkbox" data-id="' + e.id + '" data-k="v" aria-label="' + e.label + ' sichtbar">';
+    tr.innerHTML =
+      "<td>" + e.label + "</td>" +
+      '<td><input type="number" step="0.5" min="0" max="100" data-id="' + e.id + '" data-k="x" aria-label="' + e.label + ' X"></td>' +
+      '<td><input type="number" step="0.5" min="0" max="100" data-id="' + e.id + '" data-k="y" aria-label="' + e.label + ' Y"></td>' +
+      '<td><input type="number" step="5" min="20" max="600" data-id="' + e.id + '" data-k="s" aria-label="' + e.label + ' Größe"></td>' +
+      "<td>" + visCell + "</td>";
+    tb.appendChild(tr);
+  });
+  syncInputs();
+}
+function syncInputs() {
+  $("layoutRows").querySelectorAll("input").forEach(function (inp) {
+    var c = state.layout[inp.getAttribute("data-id")];
+    var k = inp.getAttribute("data-k");
+    if (!c) return;
+    if (k === "v") inp.checked = !!c.v;
+    else if (k === "s") inp.value = Math.round(c.s * 100);
+    else inp.value = c[k];
+  });
+}
+$("layoutRows").addEventListener("input", function (ev) {
+  var inp = ev.target;
+  var id = inp.getAttribute("data-id"), k = inp.getAttribute("data-k");
+  if (!id || !k) return;
+  var c = state.layout[id];
+  if (!c) return;
+  if (k === "v") c.v = inp.checked;
+  else {
+    var n = parseFloat(inp.value);
+    if (!isFinite(n)) return;
+    if (k === "s") c.s = clamp(n, 20, 600) / 100;
+    else c[k] = clamp(n, 0, 100);
+  }
+  saveSettings();
+});
+$("layoutRows").addEventListener("focusin", function (ev) {
+  var id = ev.target.getAttribute && ev.target.getAttribute("data-id");
+  if (!id) return;
+  $("layoutRows").querySelectorAll("tr").forEach(function (r) {
+    r.classList.toggle("sel", r.getAttribute("data-id") === id);
+  });
+});
+$("layoutReset").addEventListener("click", function () {
+  state.layout = defaultLayout();
+  syncInputs();
+  saveSettings();
+});
+$("editMode").addEventListener("change", function () {
+  sendBus({ type: "edit", on: $("editMode").checked });
+});
+
+/* ---------- Bus-Nachrichten der Anzeige ---------- */
+onBus(function (m) {
+  if (!m) return;
+  if (m.type === "hello") {
+    lastHello = Date.now();
+    sendBus({ type: "state", state: state });
+  } else if (m.type === "layout") {
+    state.layout = m.layout;
+    syncInputs();
+    saveSettings();
+  }
+});
+
+/* ---------- Schrift & Farben ---------- */
+FONTS.forEach(function (f) {
+  var o = document.createElement("option");
+  o.value = f[1]; o.textContent = f[0];
+  $("fontSel").appendChild(o);
+});
+$("fontSel").addEventListener("change", function () {
+  state.font = $("fontSel").value;
+  $("fontSel").style.fontFamily = state.font;
+  saveSettings();
+});
+$("colA").addEventListener("input", function () { state.colA = $("colA").value; saveSettings(); });
+$("colB").addEventListener("input", function () { state.colB = $("colB").value; saveSettings(); });
+
+/* ---------- Sichtbarkeit ---------- */
+EL.forEach(function (e) {
+  var lbl = document.createElement("label");
+  var cb = document.createElement("input");
+  cb.type = "checkbox";
+  cb.checked = state.show[e.id];
+  cb.addEventListener("change", function () {
+    state.show[e.id] = cb.checked;
+    saveSettings();
+  });
+  lbl.appendChild(cb);
+  lbl.appendChild(document.createTextNode(" " + e.label));
+  $("visRow").appendChild(lbl);
+});
+function applyShow() {
+  EL.forEach(function (e) {
+    state.show[e.id] = !!state.show[e.id];
+  });
+}
+
+/* ---------- Bedienung ---------- */
+function openDisplay() {
+  var u = new URL(location.href);
+  u.searchParams.set("display", "1");
+  u.hash = "";
+  var win = window.open(u.href, "sportanzeige_display", "popup=yes,width=1280,height=720,left=80,top=60");
+  if (!win) {
+    alert("Das Anzeigefenster wurde vom Browser blockiert. Bitte Pop-ups für diese Seite erlauben und noch einmal klicken.\n\nAlternativ: Diese Seite in einem zweiten Fenster/Tab öffnen und dort den Button \u201eDiesen Tab zur Anzeige machen\u201c klicken.");
+  } else {
+    win.focus();
+  }
+}
+$("openDisplay").addEventListener("click", openDisplay);
+$("selfDisplay").addEventListener("click", function () {
+  var u = new URL(location.href);
+  u.searchParams.set("display", "1");
+  u.hash = "";
+  location.href = u.href;
+});
+
+document.querySelectorAll("[data-goal]").forEach(function (b) {
+  b.addEventListener("click", function () {
+    goal(b.getAttribute("data-goal"), parseInt(b.getAttribute("data-d"), 10));
+    render();
+  });
+});
+$("nameA").addEventListener("input", function () { state.teamA = $("nameA").value; });
+$("nameB").addEventListener("input", function () { state.teamB = $("nameB").value; });
+
+$("btnGame").addEventListener("click", function () { toggleGame(); render(); });
+$("btnSetTime").addEventListener("click", function () {
+  var m = Math.max(0, parseInt($("inMin").value, 10) || 0);
+  var s = Math.min(59, Math.max(0, parseInt($("inSec").value, 10) || 0));
+  state.gameMs = (m * 60 + s) * 1000;
+  state.gameSetMs = state.gameMs;
+  render();
+});
+document.querySelectorAll("[data-adj]").forEach(function (b) {
+  b.addEventListener("click", function () {
+    state.gameMs = Math.max(0, state.gameMs + parseInt(b.getAttribute("data-adj"), 10) * 1000);
+    render();
+  });
+});
+$("dir").addEventListener("change", function () { state.gameDir = $("dir").value; render(); });
+
+$("periodPrev").addEventListener("click", function () { periodStep(-1); render(); });
+$("periodNext").addEventListener("click", function () { periodStep(1); render(); });
+$("periodMode").addEventListener("change", function () {
+  state.periodMode = $("periodMode").value;
+  saveSettings(); render();
+});
+$("btnBreak").addEventListener("click", function () {
+  state.breakActive = !state.breakActive;
+  render();
+});
+
+$("shotStart").addEventListener("click", function () { startShot(); render(); });
+$("shotPause").addEventListener("click", function () { pauseShot(); render(); });
+$("shotStop").addEventListener("click", function () { resetShot(); render(); });
+$("shotReset").addEventListener("click", function () { resetShot(); render(); });
+
+function applyPreset(sec) {
+  sec = Math.max(1, parseInt(sec, 10) || 60);
+  state.shotPreset = sec * 1000;
+  $("shotPreset").value = sec;
+  if (!state.shotRunning) state.shotMs = state.shotPreset;
+  syncWarned();
+  render();
+}
+$("warnOn").addEventListener("change", syncWarned);
+$("inWarn").addEventListener("change", syncWarned);
+$("warnTest").addEventListener("click", function () { playSound("warn"); });
+$("shotPreset").addEventListener("change", function () { applyPreset($("shotPreset").value); });
+document.querySelectorAll("[data-preset]").forEach(function (b) {
+  b.addEventListener("click", function () { applyPreset(b.getAttribute("data-preset")); });
+});
+
+/* ---------- Tastenkürzel (nicht beim Tippen in Feldern) ---------- */
+document.addEventListener("keydown", function (e) {
+  var tag = (e.target.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "select" || tag === "textarea" || tag === "button") return;
+  if (e.code === "Space") { e.preventDefault(); toggleGame(); render(); }
+  else if (e.key === "s" || e.key === "S") { if (state.shotRunning) pauseShot(); else startShot(); render(); }
+  else if (e.key === "r" || e.key === "R") { resetShot(); render(); }
+  else if (e.key === "h" || e.key === "H") { state.breakActive = !state.breakActive; render(); }
+});
+
+/* ---------- Darstellung ---------- */
+function fmtGame(ms, dir) {
+  var s;
+  if (dir === "down") s = Math.max(0, Math.ceil(ms / 1000));
+  else s = Math.floor(ms / 1000);
+  var m = Math.floor(s / 60), r = s % 60;
+  if (m > 99) return "99:59";
+  return m + ":" + String(r).padStart(2, "0");
+}
+function fmtShot(ms) { return String(Math.max(0, Math.ceil(ms / 1000))); }
+
+function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+
+function render() {
+  $("dispScoreA").textContent = state.scoreA;
+  $("dispScoreB").textContent = state.scoreB;
+  $("dispTime").textContent = fmtGame(state.gameMs, state.gameDir);
+  $("dispShot").textContent = fmtShot(state.shotMs);
+  $("dispShot").classList.toggle("ok", state.shotRunning && state.gameRunning && state.shotMs > 0);
+  $("btnGame").textContent = state.gameRunning ? "Stop" : "Start";
+  $("periodTxt").textContent = state.breakActive ? "PAUSE" : PERIODS_FULL[state.period];
+  $("periodPrev").disabled = state.period === 0;
+  $("periodNext").disabled = state.period === PERIODS_FULL.length - 1;
+  $("btnBreak").textContent = "Pause anzeigen: " + (state.breakActive ? "AN" : "AUS");
+  $("dispTime").classList.toggle("warn", false);
+
+  var alive = Date.now() - lastHello < 5000;
+  $("dispStatus").textContent = alive ? "Anzeige läuft" : "Anzeige nicht geöffnet";
+  $("dispStatus").classList.toggle("on", alive);
+}
+
+/* ---------- Start ---------- */
+loadSettings();
+$("fontSel").value = state.font;
+$("fontSel").style.fontFamily = state.font;
+$("colA").value = state.colA;
+$("colB").value = state.colB;
+$("periodMode").value = state.periodMode;
+buildLayoutTable();
+renderHotkeys();
+syncWarned();
+applyShow();
+
+setInterval(tick, 100);
+render();
+sendBus({ type: "state", state: state });
+})();
+</script>
+</body>
+</html>
