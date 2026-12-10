@@ -1,5 +1,6 @@
 # Kanupolo - Spielstandanzeige
-
+# Index.html ist die Mistral ersion
+# sportanzeige.beta1 ist von claude erstellt
 
 Eigenständige HTML-Anwendung (keine Installation, kein Internet nötig).
 
