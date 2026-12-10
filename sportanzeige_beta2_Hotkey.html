@@ -1,0 +1,955 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sportanzeige – Steuerpult</title>
+<style>
+  :root {
+    --bg: #12161b;
+    --panel: #1b2129;
+    --line: #2d3641;
+    --text: #e8ecf1;
+    --muted: #8a96a5;
+    --amber: #ffb000;
+    --red: #ff4a3d;
+    --green: #3ecf8e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 20px;
+    background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; font-weight: 600; }
+  .sub { color: var(--muted); font-size: 14px; margin-bottom: 18px; }
+  .topbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 18px; }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .panel.full { grid-column: 1 / -1; }
+  .panel h2 { font-size: 15px; margin: 0 0 12px; font-weight: 600; color: var(--muted); }
+  .readout {
+    font-family: "Bahnschrift", "DIN Alternate", "Arial Narrow", system-ui, sans-serif;
+    font-weight: 700; font-variant-numeric: tabular-nums;
+    text-align: center; line-height: 1; margin: 6px 0 14px;
+  }
+  .score .readout { font-size: 84px; }
+  .period .readout { font-size: 44px; }
+  .time .readout { font-size: 72px; color: var(--amber); }
+  .shot .readout { font-size: 84px; color: var(--red); }
+  .shot .readout.ok { color: var(--green); }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; align-items: center; }
+  .row:last-child { margin-bottom: 0; }
+  button {
+    font: inherit; font-weight: 600; cursor: pointer;
+    background: #2a333e; color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px;
+    padding: 10px 14px; min-width: 52px;
+  }
+  button:hover { background: #343f4c; }
+  button:disabled { opacity: .4; cursor: default; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+  button.primary { background: var(--amber); color: #1a1300; border-color: var(--amber); }
+  button.primary:hover { background: #ffc233; }
+  button.danger { background: #3a1f1d; border-color: #6b2e29; color: #ffb4ad; }
+  button.wide { flex: 1; }
+  input[type=text], input[type=number], select {
+    font: inherit; color: var(--text); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px;
+  }
+  input[type=number] { width: 78px; }
+  input[type=color] {
+    width: 48px; height: 38px; padding: 2px; cursor: pointer;
+    background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+  }
+  input.name { width: 100%; font-weight: 600; }
+  label { color: var(--muted); font-size: 14px; display: inline-flex; gap: 6px; align-items: center; }
+  .hint { color: var(--muted); font-size: 13px; line-height: 1.5; }
+  kbd { background: #2a333e; border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; font-size: 12px; }
+  .status { font-size: 13px; color: var(--muted); }
+  .status.on { color: var(--green); }
+  table.layout { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+  table.layout th, table.layout td {
+    padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--line); font-size: 14px;
+  }
+  table.layout th { color: var(--muted); font-weight: 600; }
+  table.layout td input[type=number] { width: 76px; padding: 6px 8px; }
+  table.layout tr.sel td { background: #20303a; }
+  .keycap {
+    display: inline-block; min-width: 96px; text-align: center;
+    background: #2a333e; border: 1px solid var(--line); border-radius: 6px;
+    padding: 4px 10px; font-weight: 600; font-size: 14px;
+  }
+  .keycap.rec { border-color: var(--amber); color: var(--amber); }
+  table.layout td button { padding: 6px 10px; min-width: 0; }
+</style>
+</head>
+<body>
+
+<h1>Sportanzeige</h1>
+<div class="sub">Dieses Fenster ist das Steuerpult. Die Anzeige läuft in einem eigenen Fenster.</div>
+
+<div class="topbar">
+  <button class="primary" id="openDisplay">Anzeigefenster öffnen</button>
+  <span class="status" id="dispStatus">Anzeige nicht geöffnet</span>
+  <label><input type="checkbox" id="sound" checked> Signalton bei 0</label>
+</div>
+
+<div class="grid">
+
+  <!-- Heim -->
+  <section class="panel score">
+    <h2>Heim</h2>
+    <div class="row"><input type="text" class="name" id="nameH" value="HEIM" maxlength="14" aria-label="Name Heim"></div>
+    <div class="readout" id="scoreH">0</div>
+    <div class="row">
+      <button class="wide" data-score="H" data-d="1">+1</button>
+      <button class="wide" data-score="H" data-d="2">+2</button>
+      <button class="wide" data-score="H" data-d="3">+3</button>
+      <button class="danger" data-score="H" data-d="-1">−1</button>
+    </div>
+  </section>
+
+  <!-- Gast -->
+  <section class="panel score">
+    <h2>Gast</h2>
+    <div class="row"><input type="text" class="name" id="nameG" value="GAST" maxlength="14" aria-label="Name Gast"></div>
+    <div class="readout" id="scoreG">0</div>
+    <div class="row">
+      <button class="wide" data-score="G" data-d="1">+1</button>
+      <button class="wide" data-score="G" data-d="2">+2</button>
+      <button class="wide" data-score="G" data-d="3">+3</button>
+      <button class="danger" data-score="G" data-d="-1">−1</button>
+    </div>
+  </section>
+
+  <!-- Mannschaftsnamen: Schrift und Farbe -->
+  <section class="panel names">
+    <h2>Mannschaftsnamen</h2>
+    <div class="row">
+      <label>Schriftart <select id="fontSel"></select></label>
+    </div>
+    <div class="row">
+      <label>Farbe Heim <input type="color" id="colH" value="#c9d1db"></label>
+      <label>Farbe Gast <input type="color" id="colG" value="#c9d1db"></label>
+    </div>
+    <div class="hint">Die Schriftarten stammen vom Betriebssystem. Fehlt eine, nimmt der Browser eine ähnliche.</div>
+  </section>
+
+  <!-- Halbzeit -->
+  <section class="panel period">
+    <h2>Halbzeit</h2>
+    <div class="readout" id="periodTxt">1. Halbzeit</div>
+    <div class="row">
+      <button id="periodPrev">‹ Zurück</button>
+      <button class="primary wide" id="periodNext">Nächste Halbzeit ›</button>
+    </div>
+    <div class="row">
+      <label>Anzeigeformat
+        <select id="periodMode">
+          <option value="full">Ausgeschrieben (1. Halbzeit)</option>
+          <option value="short">Kurz (1. HZ)</option>
+          <option value="off">Ausblenden</option>
+        </select>
+      </label>
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="periodReset" checked> Beim Wechsel Spielzeit und Shotclock zurücksetzen</label>
+    </div>
+    <div class="hint">Die Spielzeit springt dabei auf den zuletzt mit „Setzen“ eingestellten Wert.</div>
+  </section>
+
+  <!-- Spielzeit -->
+  <section class="panel time">
+    <h2>Spielzeit</h2>
+    <div class="readout" id="gameTime">10:00</div>
+    <div class="row">
+      <button class="primary wide" id="gameToggle">Start</button>
+    </div>
+    <div class="row">
+      <label>Min <input type="number" id="setMin" min="0" max="999" value="10"></label>
+      <label>Sek <input type="number" id="setSec" min="0" max="59" value="0"></label>
+      <button id="gameSet">Setzen</button>
+    </div>
+    <div class="row">
+      <button data-adj="-60">−1 min</button>
+      <button data-adj="-1">−1 s</button>
+      <button data-adj="1">+1 s</button>
+      <button data-adj="60">+1 min</button>
+    </div>
+    <div class="row">
+      <label>Zählrichtung
+        <select id="dir">
+          <option value="down">abwärts</option>
+          <option value="up">aufwärts</option>
+        </select>
+      </label>
+    </div>
+  </section>
+
+  <!-- Shotclock -->
+  <section class="panel shot">
+    <h2>Shotclock</h2>
+    <div class="readout" id="shotTime">60</div>
+    <div class="row">
+      <button class="primary wide" id="shotStart">Start</button>
+      <button class="wide" id="shotPause">Pause</button>
+      <button class="wide" id="shotStop">Stop</button>
+    </div>
+    <div class="row">
+      <button class="danger wide" id="shotReset">Reset</button>
+    </div>
+    <div class="row">
+      <label>Startwert (s) <input type="number" id="shotPreset" min="1" max="999" value="60"></label>
+      <button data-preset="60">60</button>
+      <button data-preset="30">30</button>
+      <button data-preset="24">24</button>
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="warnOn" checked> Warnton bei</label>
+      <label><input type="number" id="warnSec" min="1" max="999" value="10"> s Restzeit</label>
+      <button id="warnTest">Testen</button>
+    </div>
+    <div class="hint">Die Shotclock zählt nur, solange die Spielzeit läuft. <b>Start</b> schaltet sie scharf, sie läuft dann mit der Spielzeit an und hält mit ihr an. <b>Pause</b> hält sie an, <b>Start</b> läuft vom aktuellen Wert weiter. <b>Stop</b> hält an und setzt auf den Startwert zurück. Die Zahl wird grün, solange sie wirklich zählt.</div>
+  </section>
+
+  <!-- Anzeige-Layout -->
+  <section class="panel full">
+    <h2>Layout des Anzeigefensters</h2>
+    <div class="row">
+      <label><input type="checkbox" id="editMode"> Anordnung im Anzeigefenster bearbeiten</label>
+      <button id="layoutReset" class="danger">Layout zurücksetzen</button>
+    </div>
+    <table class="layout">
+      <thead>
+        <tr><th>Element</th><th>X (%)</th><th>Y (%)</th><th>Größe (%)</th><th>Sichtbar</th></tr>
+      </thead>
+      <tbody id="layoutRows"></tbody>
+    </table>
+    <div class="hint">
+      X und Y geben die Mitte des Elements in Prozent der Fensterbreite und -höhe an (0/0 = oben links).
+      Im Bearbeitungsmodus ziehst du die Elemente im Anzeigefenster mit der Maus und änderst die Größe mit dem Mausrad.
+      Das Anzeigefenster kannst du auch mit <kbd>E</kbd> in den Bearbeitungsmodus schalten. Das Layout bleibt im Browser gespeichert.
+      Die Halbzeit blendest du über das Anzeigeformat im Feld „Halbzeit“ aus.
+    </div>
+  </section>
+
+  <!-- Hotkeys -->
+  <section class="panel full">
+    <h2>Hotkeys (z. B. für Stream Deck)</h2>
+    <table class="layout">
+      <thead>
+        <tr><th>Aktion</th><th>Taste</th><th></th></tr>
+      </thead>
+      <tbody id="hkRows"></tbody>
+    </table>
+    <div class="row">
+      <button id="hkDefaults">Standard wiederherstellen</button>
+    </div>
+    <div class="hint">
+      <b>Zuweisen</b> klicken und dann die gewünschte Taste oder Tastenkombination drücken, <kbd>Esc</kbd> bricht ab.
+      Voreingestellt sind <kbd>F13</kbd> bis <kbd>F23</kbd>. Diese Tasten gibt es auf normalen Tastaturen nicht, sie kollidieren also mit nichts.
+      Beim Stream Deck legst du pro Taste die Aktion „Hotkey“ (Ordner „System“) an und trägst dort dieselbe Taste ein.
+      Bietet deine Software F13 bis F24 nicht an, vergib hier eine eigene Kombination, zum Beispiel <kbd>Strg</kbd>+<kbd>Alt</kbd>+<kbd>1</kbd>.
+      Die Hotkeys wirken auch, während du in ein Textfeld tippst, solange sie F-Tasten oder Kombinationen mit Strg/Alt sind.
+      <br><b>Wichtig:</b> Tastendrücke gehen immer an das Fenster im Vordergrund. Die Hotkeys funktionieren im Steuerpult und im Anzeigefenster, aber nicht, wenn ein anderes Programm vorne ist.
+    </div>
+  </section>
+
+</div>
+
+<p class="hint" style="margin-top:18px">
+  Tastatur: <kbd>Leertaste</kbd> Spielzeit Start/Stop · <kbd>S</kbd> Shotclock Start/Pause · <kbd>R</kbd> Shotclock Reset ·
+  <kbd>F</kbd> Anzeige-Vollbild (nach Klick in die Anzeige) · <kbd>E</kbd> Anordnung bearbeiten · weitere Hotkeys siehe Feld „Hotkeys“
+</p>
+<p class="hint">
+  Vollbild ohne Rand: Anzeigefenster auf den gewünschten Monitor ziehen, ins Fenster klicken und <kbd>F</kbd> drücken oder doppelklicken. Mit <kbd>Esc</kbd> geht es zurück.
+  Das Steuerpult muss geöffnet bleiben, solange die Anzeige läuft.
+</p>
+
+<script>
+(function () {
+  "use strict";
+
+  var $ = function (id) { return document.getElementById(id); };
+  var STORE_KEY = "sportanzeige.einstellungen.v1";
+
+  // ---------- Konstanten ----------
+  var PERIODS_FULL  = ["1. Halbzeit", "2. Halbzeit", "Verlängerung 1", "Verlängerung 2"];
+  var PERIODS_SHORT = ["1. HZ", "2. HZ", "VL 1", "VL 2"];
+
+  var FONTS = [
+    ["Bahnschrift (Standard)", '"Bahnschrift","DIN Alternate","Arial Narrow",system-ui,sans-serif'],
+    ["Impact",                 'Impact,"Haettenschweiler","Arial Narrow Bold",sans-serif'],
+    ["Arial Black",            '"Arial Black","Helvetica Neue",Arial,sans-serif'],
+    ["Trebuchet MS",           '"Trebuchet MS","Lucida Grande",sans-serif'],
+    ["Verdana",                'Verdana,Geneva,sans-serif'],
+    ["Georgia",                'Georgia,"Times New Roman",serif'],
+    ["Times New Roman",        '"Times New Roman",Times,serif'],
+    ["Palatino",               '"Palatino Linotype","Book Antiqua",Palatino,serif'],
+    ["Courier New",            '"Courier New",Courier,monospace'],
+    ["Schreibschrift",         '"Brush Script MT","Segoe Script","Lucida Handwriting",cursive']
+  ];
+
+  // Elemente des Anzeigefensters: id (Layout), dom (Element-ID im Anzeigefenster)
+  var EL = [
+    { id: "nameH",  dom: "dNameH",  label: "Name Heim" },
+    { id: "scoreH", dom: "dScoreH", label: "Spielstand Heim" },
+    { id: "nameG",  dom: "dNameG",  label: "Name Gast" },
+    { id: "scoreG", dom: "dScoreG", label: "Spielstand Gast" },
+    { id: "period", dom: "dPeriod", label: "Halbzeit" },
+    { id: "game",   dom: "dGame",   label: "Spielzeit" },
+    { id: "shotL",  dom: "dShotL",  label: "Shotclock links" },
+    { id: "shotR",  dom: "dShotR",  label: "Shotclock rechts" }
+  ];
+
+  function defaultLayout() {
+    return {
+      nameH:  { x: 20, y: 14, s: 1, v: true },
+      scoreH: { x: 20, y: 45, s: 1, v: true },
+      nameG:  { x: 80, y: 14, s: 1, v: true },
+      scoreG: { x: 80, y: 45, s: 1, v: true },
+      period: { x: 50, y: 14, s: 1, v: true },
+      game:   { x: 50, y: 45, s: 1, v: true },
+      shotL:  { x: 10, y: 84, s: 1, v: true },
+      shotR:  { x: 90, y: 84, s: 1, v: true }
+    };
+  }
+
+  // ---------- Zustand ----------
+  var score = { H: 0, G: 0 };
+
+  var game = { ms: 10 * 60 * 1000, running: false, last: 0, dir: "down", setMs: 10 * 60 * 1000 };
+  var shot = { ms: 60000, preset: 60000, running: false, last: 0, warned: false };
+  var period = 0;
+
+  var layout = defaultLayout();
+  var fontIdx = 0;
+  var periodMode = "full";
+  var editMode = false;
+  var selId = null;
+
+  var win = null; // Anzeigefenster
+
+  // ---------- Hotkeys ----------
+  function toggleGame() {
+    if (game.running) stopGame();
+    else if (!(game.dir === "down" && game.ms <= 0)) startGame();
+    render();
+  }
+  function goal(team, d) { score[team] = Math.max(0, score[team] + d); render(); }
+
+  var ACTIONS = [
+    { id: "gameStart",  label: "Spielzeit Start",                    def: "F13", run: function () { if (!game.running && !(game.dir === "down" && game.ms <= 0)) startGame(); render(); } },
+    { id: "gameStop",   label: "Spielzeit Stop",                     def: "F14", run: function () { stopGame(); render(); } },
+    { id: "gameToggle", label: "Spielzeit Start/Stop umschalten",    def: "F15", run: toggleGame },
+    { id: "shotStart",  label: "Shotclock Start",                    def: "F16", run: function () { startShot(); render(); } },
+    { id: "shotPause",  label: "Shotclock Pause",                    def: "F17", run: function () { pauseShot(); render(); } },
+    { id: "shotReset",  label: "Shotclock Reset",                    def: "F18", run: function () { resetShot(); render(); } },
+    { id: "goalH",      label: "Tor Heim +1",                        def: "F19", run: function () { goal("H", 1); } },
+    { id: "goalG",      label: "Tor Gast +1",                        def: "F20", run: function () { goal("G", 1); } },
+    { id: "goalHm",     label: "Tor Heim −1 (Korrektur)",            def: "F21", run: function () { goal("H", -1); } },
+    { id: "goalGm",     label: "Tor Gast −1 (Korrektur)",            def: "F22", run: function () { goal("G", -1); } },
+    { id: "shotToggle", label: "Shotclock Start/Pause umschalten",   def: "F23", run: function () { if (shot.running) pauseShot(); else startShot(); render(); } }
+  ];
+
+  function defaultBindings() {
+    var b = {};
+    ACTIONS.forEach(function (a) { b[a.id] = a.def; });
+    return b;
+  }
+  var bindings = defaultBindings();
+  var recording = null;
+
+  function warnMs() {
+    if (!$("warnOn").checked) return -1;
+    var s = parseInt($("warnSec").value, 10);
+    return (s > 0 ? s : 10) * 1000;
+  }
+  function syncWarned() { shot.warned = warnMs() < 0 || shot.ms <= warnMs(); }
+
+  // ---------- Einstellungen speichern / laden ----------
+  function saveSettings() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify({
+        layout: layout, font: fontIdx, colH: $("colH").value, colG: $("colG").value, pm: periodMode, hk: bindings
+      }));
+    } catch (e) {}
+  }
+
+  function loadSettings() {
+    var j = null;
+    try { j = JSON.parse(localStorage.getItem(STORE_KEY) || "null"); } catch (e) {}
+    if (!j) return;
+    if (j.layout) {
+      EL.forEach(function (e) {
+        var c = j.layout[e.id];
+        if (c && isFinite(c.x) && isFinite(c.y) && isFinite(c.s)) {
+          layout[e.id] = { x: +c.x, y: +c.y, s: +c.s, v: c.v !== false };
+        }
+      });
+    }
+    if (typeof j.font === "number" && FONTS[j.font]) fontIdx = j.font;
+    if (/^#[0-9a-f]{6}$/i.test(j.colH || "")) $("colH").value = j.colH;
+    if (/^#[0-9a-f]{6}$/i.test(j.colG || "")) $("colG").value = j.colG;
+    if (j.pm === "full" || j.pm === "short" || j.pm === "off") periodMode = j.pm;
+    if (j.hk && typeof j.hk === "object") {
+      ACTIONS.forEach(function (a) { if (typeof j.hk[a.id] === "string") bindings[a.id] = j.hk[a.id]; });
+    }
+  }
+
+  // ---------- Signalton ----------
+  var audio = null;
+  function tone(type, freq, vol, start, dur) {
+    var t0 = audio.currentTime + start;
+    var o = audio.createOscillator(), g = audio.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(audio.destination);
+    o.start(t0); o.stop(t0 + dur + 0.05);
+  }
+  function beep() {            // Ablauf: lang, laut, scharf
+    if (!$("sound").checked) return;
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      tone("square", 440, 0.25, 0, 1.2);
+    } catch (e) {}
+  }
+  function beepWarn() {        // Warnton: zwei kurze, weiche Töne
+    if (!$("sound").checked) return;
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      tone("sine", 880, 0.12, 0, 0.18);
+      tone("sine", 880, 0.12, 0.28, 0.18);
+    } catch (e) {}
+  }
+
+  // ---------- Formatierung ----------
+  function pad(n) { return n < 10 ? "0" + n : "" + n; }
+
+  function fmtGame(ms) {
+    var down = game.dir === "down";
+    if (down && ms < 60000) {
+      var t = Math.ceil(ms / 100);            // Zehntelsekunden
+      return Math.floor(t / 10) + "." + (t % 10);
+    }
+    var s = down ? Math.ceil(ms / 1000) : Math.floor(ms / 1000);
+    return pad(Math.floor(s / 60)) + ":" + pad(s % 60);
+  }
+
+  function fmtShot(ms) { return String(Math.ceil(ms / 1000)); }
+
+  function periodText() {
+    return (periodMode === "short" ? PERIODS_SHORT : PERIODS_FULL)[period];
+  }
+
+  // ---------- Anzeigefenster ----------
+  var DISPLAY_HTML = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Anzeige</title><style>
+html,body{margin:0;height:100%;background:#000;color:#fff;overflow:hidden;
+  font-family:"Bahnschrift","DIN Alternate","Arial Narrow",system-ui,sans-serif;font-weight:700;
+  font-variant-numeric:tabular-nums;user-select:none}
+.el{position:absolute;left:50%;top:50%;white-space:nowrap;text-align:center;line-height:1;
+  transform:translate(-50%,-50%)}
+#dNameH,#dNameG{font-size:min(5.5vw,8vh);letter-spacing:.04em;color:#c9d1db}
+.score{font-size:min(18vw,28vh)}
+#dPeriod{font-size:min(4.5vw,7vh);color:#c9d1db;letter-spacing:.04em}
+#dGame{font-size:min(14vw,22vh);color:#ffb000}
+.shotbox{border:.5vh solid #ff4a3d;border-radius:1.5vh;padding:1vh 2vw}
+.shot{font-size:min(9vw,16vh);color:#ff4a3d;line-height:1.05}
+.shotbox.expired{animation:blink .5s steps(2,start) infinite;background:#ff4a3d}
+.shotbox.expired .shot{color:#000}
+@keyframes blink{to{visibility:hidden}}
+.hint{position:fixed;left:0;right:0;bottom:1vh;text-align:center;font:400 14px system-ui,sans-serif;color:#555;pointer-events:none}
+:fullscreen .hint{display:none}
+:fullscreen{cursor:none}
+body.edit{background:#0a0d10}
+body.edit .el{outline:2px dashed #ffb000;outline-offset:6px;cursor:move}
+body.edit .el.sel{outline-color:#3ecf8e}
+body.edit .hint{color:#ffb000}
+</style></head><body>
+<div class="el" id="dNameH"></div>
+<div class="el score" id="dScoreH">0</div>
+<div class="el" id="dNameG"></div>
+<div class="el score" id="dScoreG">0</div>
+<div class="el" id="dPeriod"></div>
+<div class="el" id="dGame"></div>
+<div class="el shotbox" id="dShotL"><div class="shot" id="dShotLt"></div></div>
+<div class="el shotbox" id="dShotR"><div class="shot" id="dShotRt"></div></div>
+<div class="hint" id="dHint"></div>
+</body></html>`;
+
+  function displayAlive() { return win && !win.closed; }
+
+  function toggleFullscreen() {
+    if (!displayAlive()) return;
+    var d = win.document;
+    if (d.fullscreenElement) { d.exitFullscreen(); }
+    else if (d.documentElement.requestFullscreen) { d.documentElement.requestFullscreen(); }
+  }
+
+  function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
+  function round1(v) { return Math.round(v * 10) / 10; }
+
+  // Layout (Position, Größe, Sichtbarkeit) ins Anzeigefenster schreiben
+  function applyLayout() {
+    if (!displayAlive()) return;
+    var d = win.document;
+    EL.forEach(function (e) {
+      var n = d.getElementById(e.dom);
+      if (!n) return;
+      var c = layout[e.id];
+      n.style.left = c.x + "%";
+      n.style.top = c.y + "%";
+      n.style.transform = "translate(-50%,-50%) scale(" + c.s + ")";
+      var vis = c.v && !(e.id === "period" && periodMode === "off");
+      n.style.display = vis ? "" : "none";
+      n.classList.toggle("sel", editMode && selId === e.id);
+    });
+    d.body.classList.toggle("edit", editMode);
+    var hint = d.getElementById("dHint");
+    if (hint) {
+      hint.textContent = editMode
+        ? "Bearbeiten: ziehen = verschieben · Mausrad = Größe · E = beenden"
+        : "Doppelklick oder F = Vollbild · E = Anordnung bearbeiten · Esc = Vollbild beenden";
+    }
+  }
+
+  // Schriftart und Farben der Mannschaftsnamen
+  function applyStyle() {
+    if (!displayAlive()) return;
+    var d = win.document;
+    var f = FONTS[fontIdx][1];
+    var h = d.getElementById("dNameH"), g = d.getElementById("dNameG");
+    if (h) { h.style.fontFamily = f; h.style.color = $("colH").value; }
+    if (g) { g.style.fontFamily = f; g.style.color = $("colG").value; }
+  }
+
+  function setEdit(v) {
+    editMode = !!v;
+    $("editMode").checked = editMode;
+    applyLayout();
+  }
+
+  function selectEl(id) {
+    selId = id;
+    var rows = $("layoutRows").querySelectorAll("tr");
+    rows.forEach(function (r) { r.classList.toggle("sel", r.getAttribute("data-id") === id); });
+    applyLayout();
+  }
+
+  function openDisplay() {
+    if (displayAlive()) { win.focus(); return; }
+    win = window.open("", "sportanzeige_display", "popup=yes,width=1280,height=720,left=80,top=60");
+    if (!win) {
+      alert("Das Anzeigefenster wurde vom Browser blockiert. Bitte Pop-ups für diese Seite erlauben und noch einmal klicken.");
+      return;
+    }
+    win.document.open();
+    win.document.write(DISPLAY_HTML);
+    win.document.close();
+
+    var d = win.document;
+    d.addEventListener("keydown", hotkeyHandler, true);
+    d.addEventListener("dblclick", function () { if (!editMode) toggleFullscreen(); });
+    d.addEventListener("keydown", function (e) {
+      if (e.key === "f" || e.key === "F") toggleFullscreen();
+      else if (e.key === "e" || e.key === "E") setEdit(!editMode);
+    });
+    d.addEventListener("keydown", shortcuts);
+
+    // Ziehen und Skalieren im Bearbeitungsmodus
+    var drag = null;
+    function elFor(target) {
+      var n = target && target.closest ? target.closest(".el") : null;
+      if (!n) return null;
+      return EL.filter(function (e) { return e.dom === n.id; })[0] || null;
+    }
+    d.addEventListener("pointerdown", function (ev) {
+      if (!editMode) return;
+      var e = elFor(ev.target);
+      if (!e) return;
+      selectEl(e.id);
+      drag = { id: e.id, sx: ev.clientX, sy: ev.clientY, ox: layout[e.id].x, oy: layout[e.id].y };
+      ev.preventDefault();
+    });
+    d.addEventListener("pointermove", function (ev) {
+      if (!drag) return;
+      var c = layout[drag.id];
+      var x = drag.ox + (ev.clientX - drag.sx) / win.innerWidth * 100;
+      var y = drag.oy + (ev.clientY - drag.sy) / win.innerHeight * 100;
+      if (Math.abs(x - 50) < 1.2) x = 50;       // Einrasten in der Mitte
+      c.x = round1(clamp(x, 0, 100));
+      c.y = round1(clamp(y, 0, 100));
+      applyLayout();
+      syncInputs();
+    });
+    d.addEventListener("pointerup", function () {
+      if (drag) { drag = null; saveSettings(); }
+    });
+    d.addEventListener("wheel", function (ev) {
+      if (!editMode) return;
+      var e = elFor(ev.target);
+      if (!e) return;
+      ev.preventDefault();
+      var c = layout[e.id];
+      c.s = Math.round(clamp(c.s * (ev.deltaY < 0 ? 1.05 : 1 / 1.05), 0.2, 6) * 100) / 100;
+      selectEl(e.id);
+      syncInputs();
+      saveSettings();
+    }, { passive: false });
+
+    win.addEventListener("beforeunload", function () { render(); });
+    applyLayout();
+    applyStyle();
+    render();
+  }
+
+  // ---------- Darstellung ----------
+  function render() {
+    var gTxt = fmtGame(game.ms);
+    var sTxt = fmtShot(shot.ms);
+    var expired = shot.ms <= 0;
+
+    $("scoreH").textContent = score.H;
+    $("scoreG").textContent = score.G;
+    $("gameTime").textContent = gTxt;
+    $("shotTime").textContent = sTxt;
+    $("shotTime").classList.toggle("ok", shot.running && game.running);
+    $("gameToggle").textContent = game.running ? "Stop" : "Start";
+    $("periodTxt").textContent = PERIODS_FULL[period];
+    $("periodPrev").disabled = period === 0;
+    $("periodNext").disabled = period === PERIODS_FULL.length - 1;
+
+    var alive = displayAlive();
+    $("dispStatus").textContent = alive ? "Anzeige läuft" : "Anzeige nicht geöffnet";
+    $("dispStatus").classList.toggle("on", alive);
+
+    if (alive) {
+      var d = win.document;
+      var set = function (id, v) { var el = d.getElementById(id); if (el && el.textContent !== v) el.textContent = v; };
+      set("dNameH", $("nameH").value);
+      set("dNameG", $("nameG").value);
+      set("dScoreH", String(score.H));
+      set("dScoreG", String(score.G));
+      set("dPeriod", periodText());
+      set("dGame", gTxt);
+      set("dShotLt", sTxt);
+      set("dShotRt", sTxt);
+      ["dShotL", "dShotR"].forEach(function (id) {
+        var box = d.getElementById(id);
+        if (box) box.classList.toggle("expired", expired);
+      });
+    }
+  }
+
+  // ---------- Uhren ----------
+  function tick() {
+    var now = performance.now();
+
+    if (game.running) {
+      var dt = now - game.last; game.last = now;
+      game.ms += game.dir === "down" ? -dt : dt;
+      if (game.dir === "down" && game.ms <= 0) {
+        game.ms = 0;
+        stopGame();
+        beep();
+      }
+    }
+
+    if (shot.running) {
+      var dt2 = now - shot.last; shot.last = now;
+      if (game.running) shot.ms -= dt2;   // Shotclock folgt der Spielzeit
+      if (game.running && !shot.warned && shot.ms > 0 && shot.ms <= warnMs()) {
+        shot.warned = true;
+        beepWarn();
+      }
+      if (shot.ms <= 0) {
+        shot.ms = 0;
+        shot.running = false;
+        beep();
+      }
+    }
+    render();
+  }
+
+  function startGame() { game.running = true; game.last = performance.now(); }
+  function stopGame() { game.running = false; }
+
+  function startShot() {
+    if (shot.ms <= 0) return;
+    syncWarned();   // schon unter der Warnzeit: kein nachträglicher Warnton
+    shot.running = true; shot.last = performance.now();
+  }
+  function pauseShot() { shot.running = false; }
+  function resetShot() { shot.running = false; shot.ms = shot.preset; syncWarned(); }
+
+  // ---------- Layout-Tabelle ----------
+  function buildLayoutTable() {
+    var tb = $("layoutRows");
+    tb.innerHTML = "";
+    EL.forEach(function (e) {
+      var tr = document.createElement("tr");
+      tr.setAttribute("data-id", e.id);
+      var visCell = e.id === "period"
+        ? '<span class="hint">über „Anzeigeformat“</span>'
+        : '<input type="checkbox" data-id="' + e.id + '" data-k="v" aria-label="' + e.label + ' sichtbar">';
+      tr.innerHTML =
+        "<td>" + e.label + "</td>" +
+        '<td><input type="number" step="0.5" min="0" max="100" data-id="' + e.id + '" data-k="x" aria-label="' + e.label + ' X"></td>' +
+        '<td><input type="number" step="0.5" min="0" max="100" data-id="' + e.id + '" data-k="y" aria-label="' + e.label + ' Y"></td>' +
+        '<td><input type="number" step="5" min="20" max="600" data-id="' + e.id + '" data-k="s" aria-label="' + e.label + ' Größe"></td>' +
+        "<td>" + visCell + "</td>";
+      tb.appendChild(tr);
+    });
+    syncInputs();
+  }
+
+  function syncInputs() {
+    $("layoutRows").querySelectorAll("input").forEach(function (inp) {
+      var c = layout[inp.getAttribute("data-id")];
+      var k = inp.getAttribute("data-k");
+      if (!c) return;
+      if (k === "v") inp.checked = !!c.v;
+      else if (k === "s") inp.value = Math.round(c.s * 100);
+      else inp.value = c[k];
+    });
+  }
+
+  $("layoutRows").addEventListener("input", function (ev) {
+    var inp = ev.target;
+    var id = inp.getAttribute("data-id"), k = inp.getAttribute("data-k");
+    if (!id || !k) return;
+    var c = layout[id];
+    if (k === "v") c.v = inp.checked;
+    else {
+      var n = parseFloat(inp.value);
+      if (!isFinite(n)) return;
+      if (k === "s") c.s = clamp(n, 20, 600) / 100;
+      else c[k] = clamp(n, 0, 100);
+    }
+    applyLayout();
+    saveSettings();
+  });
+  $("layoutRows").addEventListener("focusin", function (ev) {
+    var id = ev.target.getAttribute && ev.target.getAttribute("data-id");
+    if (id) selectEl(id);
+  });
+
+  $("layoutReset").addEventListener("click", function () {
+    layout = defaultLayout();
+    syncInputs();
+    applyLayout();
+    saveSettings();
+  });
+  $("editMode").addEventListener("change", function () { setEdit($("editMode").checked); });
+
+  // ---------- Namen: Schrift und Farbe ----------
+  FONTS.forEach(function (f, i) {
+    var o = document.createElement("option");
+    o.value = i; o.textContent = f[0];
+    $("fontSel").appendChild(o);
+  });
+  $("fontSel").addEventListener("change", function () {
+    fontIdx = parseInt($("fontSel").value, 10) || 0;
+    $("fontSel").style.fontFamily = FONTS[fontIdx][1];
+    applyStyle(); saveSettings();
+  });
+  $("colH").addEventListener("input", function () { applyStyle(); saveSettings(); });
+  $("colG").addEventListener("input", function () { applyStyle(); saveSettings(); });
+
+  // ---------- Bedienung ----------
+  $("openDisplay").addEventListener("click", openDisplay);
+
+  document.querySelectorAll("[data-score]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var t = b.getAttribute("data-score");
+      score[t] = Math.max(0, score[t] + parseInt(b.getAttribute("data-d"), 10));
+      render();
+    });
+  });
+
+  $("nameH").addEventListener("input", render);
+  $("nameG").addEventListener("input", render);
+
+  $("gameToggle").addEventListener("click", function () {
+    if (game.running) stopGame();
+    else { if (game.dir === "down" && game.ms <= 0) return; startGame(); }
+    render();
+  });
+
+  $("gameSet").addEventListener("click", function () {
+    var m = Math.max(0, parseInt($("setMin").value, 10) || 0);
+    var s = Math.min(59, Math.max(0, parseInt($("setSec").value, 10) || 0));
+    game.ms = (m * 60 + s) * 1000;
+    game.setMs = game.ms;
+    render();
+  });
+
+  document.querySelectorAll("[data-adj]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      game.ms = Math.max(0, game.ms + parseInt(b.getAttribute("data-adj"), 10) * 1000);
+      render();
+    });
+  });
+
+  $("dir").addEventListener("change", function () { game.dir = $("dir").value; render(); });
+
+  // Halbzeit
+  $("periodPrev").addEventListener("click", function () {
+    if (period > 0) { period--; render(); }
+  });
+  $("periodNext").addEventListener("click", function () {
+    if (period >= PERIODS_FULL.length - 1) return;
+    period++;
+    if ($("periodReset").checked) {
+      game.running = false;
+      game.ms = game.setMs;
+      resetShot();
+    }
+    render();
+  });
+  $("periodMode").addEventListener("change", function () {
+    periodMode = $("periodMode").value;
+    applyLayout();
+    render();
+    saveSettings();
+  });
+
+  // Shotclock
+  $("shotStart").addEventListener("click", function () { startShot(); render(); });
+  $("shotPause").addEventListener("click", function () { pauseShot(); render(); });
+  $("shotStop").addEventListener("click", function () { resetShot(); render(); });
+  $("shotReset").addEventListener("click", function () { resetShot(); render(); });
+
+  function applyPreset(sec) {
+    sec = Math.max(1, parseInt(sec, 10) || 60);
+    shot.preset = sec * 1000;
+    $("shotPreset").value = sec;
+    if (!shot.running) shot.ms = shot.preset;
+    syncWarned();
+    render();
+  }
+  $("warnOn").addEventListener("change", syncWarned);
+  $("warnSec").addEventListener("change", syncWarned);
+  $("warnTest").addEventListener("click", beepWarn);
+  $("shotPreset").addEventListener("change", function () { applyPreset($("shotPreset").value); });
+  document.querySelectorAll("[data-preset]").forEach(function (b) {
+    b.addEventListener("click", function () { applyPreset(b.getAttribute("data-preset")); });
+  });
+
+  // Tastenkürzel (nicht beim Tippen in Feldern)
+  function shortcuts(e) {
+    var tag = (e.target.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "select" || tag === "textarea" || tag === "button") return;
+    if (e.code === "Space") { e.preventDefault(); $("gameToggle").click(); }
+    else if (e.key === "s" || e.key === "S") { shot.running ? pauseShot() : startShot(); render(); }
+    else if (e.key === "r" || e.key === "R") { resetShot(); render(); }
+  }
+  document.addEventListener("keydown", shortcuts);
+
+  // ---------- Hotkey-Logik ----------
+  function comboOf(e) {
+    if (/^(Control|Shift|Alt|Meta)(Left|Right)$/.test(e.code)) return "";
+    return (e.ctrlKey ? "Ctrl+" : "") + (e.altKey ? "Alt+" : "") +
+           (e.shiftKey ? "Shift+" : "") + (e.metaKey ? "Meta+" : "") + e.code;
+  }
+
+  function prettyCombo(c) {
+    if (!c) return "–";
+    return c.split("+").map(function (p) {
+      if (p === "Ctrl") return "Strg";
+      if (/^Key/.test(p)) return p.slice(3);
+      if (/^Digit/.test(p)) return p.slice(5);
+      if (/^Numpad/.test(p)) return "Num " + p.slice(6);
+      if (p === "Space") return "Leertaste";
+      return p;
+    }).join("+");
+  }
+
+  function hotkeyHandler(e) {
+    if (!e.code) return;
+
+    // Taste zuweisen
+    if (recording) {
+      e.preventDefault(); e.stopPropagation();
+      if (e.code === "Escape") { recording = null; renderHotkeys(); return; }
+      var c = comboOf(e);
+      if (!c) return;                       // nur eine Zusatztaste gedrückt
+      Object.keys(bindings).forEach(function (k) { if (bindings[k] === c) bindings[k] = ""; });
+      bindings[recording] = c;
+      recording = null;
+      saveSettings();
+      renderHotkeys();
+      return;
+    }
+
+    var combo = comboOf(e);
+    if (!combo) return;
+    var hit = null;
+    ACTIONS.forEach(function (a) { if (bindings[a.id] === combo) hit = a; });
+    if (!hit) return;
+
+    // In Eingabefeldern nur F-Tasten und Kombinationen mit Strg/Alt/Meta zulassen
+    var tag = ((e.target && e.target.tagName) || "").toLowerCase();
+    var typing = tag === "input" || tag === "select" || tag === "textarea";
+    var plain = !e.ctrlKey && !e.altKey && !e.metaKey && !/^F\d{1,2}$/.test(e.code);
+    if (typing && plain) return;
+
+    e.preventDefault(); e.stopPropagation();
+    if (e.repeat) return;
+    hit.run();
+  }
+  document.addEventListener("keydown", hotkeyHandler, true);
+
+  function renderHotkeys() {
+    var tb = $("hkRows");
+    tb.innerHTML = "";
+    ACTIONS.forEach(function (a) {
+      var tr = document.createElement("tr");
+      var isRec = recording === a.id;
+      var cap = document.createElement("span");
+      cap.className = "keycap" + (isRec ? " rec" : "");
+      cap.textContent = isRec ? "Taste drücken …" : prettyCombo(bindings[a.id]);
+      var td1 = document.createElement("td"); td1.textContent = a.label;
+      var td2 = document.createElement("td"); td2.appendChild(cap);
+      var td3 = document.createElement("td");
+      var b1 = document.createElement("button");
+      b1.textContent = isRec ? "Abbrechen" : "Zuweisen";
+      b1.setAttribute("data-hk", a.id); b1.setAttribute("data-act", "rec");
+      var b2 = document.createElement("button");
+      b2.textContent = "Löschen";
+      b2.setAttribute("data-hk", a.id); b2.setAttribute("data-act", "clr");
+      td3.appendChild(b1); td3.appendChild(document.createTextNode(" ")); td3.appendChild(b2);
+      tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3);
+      tb.appendChild(tr);
+    });
+  }
+
+  $("hkRows").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button");
+    if (!b) return;
+    var id = b.getAttribute("data-hk"), act = b.getAttribute("data-act");
+    if (act === "rec") { recording = (recording === id) ? null : id; }
+    else if (act === "clr") { bindings[id] = ""; recording = null; saveSettings(); }
+    renderHotkeys();
+  });
+  $("hkDefaults").addEventListener("click", function () {
+    bindings = defaultBindings(); recording = null; saveSettings(); renderHotkeys();
+  });
+
+  // ---------- Start ----------
+  loadSettings();
+  $("fontSel").value = fontIdx;
+  $("fontSel").style.fontFamily = FONTS[fontIdx][1];
+  $("periodMode").value = periodMode;
+  buildLayoutTable();
+  renderHotkeys();
+
+  setInterval(tick, 50);
+  render();
+})();
+</script>
+</body>
+</html>
