@@ -241,7 +241,7 @@
       <label><input type="number" id="inWarn" min="1" max="999" value="10"> s Restzeit</label>
       <button id="warnTest">Testen</button>
     </div>
-    <div class="hint">Die Shotclock z&auml;hlt nur, solange die Spielzeit l&auml;uft. <b>Start</b> schaltet sie scharf, sie l&auml;uft dann mit der Spielzeit an und h&auml;lt mit ihr an. <b>Pause</b> h&auml;lt sie an, <b>Start</b> l&auml;uft vom aktuellen Wert weiter. <b>Stop</b> h&auml;lt an und setzt auf den Startwert zur&uuml;ck. Die Zahl wird gr&uuml;n, solange sie wirklich z&auml;hlt.</div>
+    <div class="hint">Die Shotclock z&auml;hlt nur, solange die Spielzeit l&auml;uft. <b>Start</b> schaltet sie scharf, sie l&auml;uft dann mit der Spielzeit an und h&auml;lt mit ihr an. <b>Pause</b> h&auml;lt sie an, <b>Start</b> l&auml;uft vom aktuellen Wert weiter. <b>Stop</b> h&auml;lt an und setzt auf den Startwert zur&uuml;ck. <b>Reset</b> stellt nur auf den Startwert und greift nicht in Start/Pause ein &ndash; l&auml;uft sie, z&auml;hlt sie sofort weiter. Die Zahl wird gr&uuml;n, solange sie wirklich z&auml;hlt.</div>
   </section>
 
   <!-- Layout -->
@@ -674,6 +674,11 @@ function startShot() {
 }
 function pauseShot() { state.shotRunning = false; }
 function resetShot() {
+  state.shotMs = state.shotPreset;
+  if (state.shotRunning) state.shotLast = Date.now();
+  syncWarned();
+}
+function stopShot() {
   state.shotRunning = false;
   state.shotMs = state.shotPreset;
   syncWarned();
@@ -1007,7 +1012,7 @@ $("btnBreak").addEventListener("click", function () {
 
 $("shotStart").addEventListener("click", function () { startShot(); render(); });
 $("shotPause").addEventListener("click", function () { pauseShot(); render(); });
-$("shotStop").addEventListener("click", function () { resetShot(); render(); });
+$("shotStop").addEventListener("click", function () { stopShot(); render(); });
 $("shotReset").addEventListener("click", function () { resetShot(); render(); });
 
 function applyPreset(sec) {
